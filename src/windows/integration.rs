@@ -40,7 +40,7 @@ pub fn set_windows_startup(enabled: bool) -> anyhow::Result<()> {
             let status = RegOpenKeyExW(
                 HKEY_CURRENT_USER,
                 PCWSTR(subkey.as_ptr()),
-                0,
+                Some(0),
                 KEY_SET_VALUE,
                 &mut hkey,
             );
@@ -59,7 +59,7 @@ pub fn set_windows_startup(enabled: bool) -> anyhow::Result<()> {
                     wide.as_ptr() as *const u8,
                     wide.len() * std::mem::size_of::<u16>(),
                 );
-                let _ = RegSetValueExW(hkey, PCWSTR(value_name.as_ptr()), 0, REG_SZ, Some(bytes));
+                let _ = RegSetValueExW(hkey, PCWSTR(value_name.as_ptr()), Some(0), REG_SZ, Some(bytes));
             } else {
                 let _ = RegDeleteValueW(hkey, PCWSTR(value_name.as_ptr()));
             }

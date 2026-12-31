@@ -3,7 +3,7 @@ use directories::ProjectDirs;
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use uuid::Uuid;
 
 use crate::asr::{LanguageDetector, RecognizedWord, TinyAsrEngine, types::words_to_segments};
