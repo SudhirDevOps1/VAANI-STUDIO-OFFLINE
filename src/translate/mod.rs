@@ -94,7 +94,7 @@ pub fn translate_offline_indic_mini(
     hide_window(&mut cmd);
     let code_dir = model_dir.join("code");
     let mut child = cmd
-        .env("PYTHONPATH", code_dir.to_string_lossy().to_string())
+        .env("PYTHONPATH", code_dir.to_string_lossy().to_string()).env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8")
         .args([
             "-m",
             "itm.infer",
@@ -140,6 +140,7 @@ pub fn translate_offline_altslate_hinglish(models_dir: &Path, text: &str) -> any
     })?;
     let script = r#"
 import sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 tok = AutoTokenizer.from_pretrained(sys.argv[1])
 mod = AutoModelForSeq2SeqLM.from_pretrained(sys.argv[1])
@@ -149,6 +150,7 @@ print(tok.decode(out[0], skip_special_tokens=True))
 "#;
     let mut cmd = Command::new(py);
     hide_window(&mut cmd);
+    cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
     let out = cmd.args(["-c", script, &model_ref, text]).output()?;
     if !out.status.success() {
         anyhow::bail!(

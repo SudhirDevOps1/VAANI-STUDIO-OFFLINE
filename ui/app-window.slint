@@ -1,5 +1,6 @@
 import { Theme, LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem } from "themes/tokens.slint";
 import { TopBar } from "components/top_bar.slint";
+import { ActivityBar } from "components/activity_bar.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { DashboardPage } from "pages/dashboard_page.slint";
 import { LiveTypingPage } from "pages/live_typing_page.slint";
@@ -42,11 +43,14 @@ export component AppWindow inherits Window {
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
     in property <string> sidebar-status: "Ready";
+    in property <bool> busy-active: false;
+    in property <string> busy-label: "";
+    in property <float> busy-progress: -1.0;
 
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.15.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.16.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in-out property <string> active-language-code: "hi";
@@ -227,6 +231,12 @@ export component AppWindow inherits Window {
             open-models => { root.active-page = 5; }
             open-about => { root.active-page = 10; }
             open-update-url => { root.open-update-url(); }
+        }
+
+        ActivityBar {
+            active: root.busy-active;
+            label: root.busy-label;
+            progress: root.busy-progress;
         }
 
         HorizontalLayout {

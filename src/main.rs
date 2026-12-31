@@ -359,14 +359,14 @@ fn main() -> anyhow::Result<()> {
                         return;
                     };
                     if let Some(app) = w.upgrade() {
-                        app.set_stt_notice("Transcribing offline via Whisper.cpp (converting to 16kHz WAV)...".into());
+                        app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Transcribing offline via Whisper.cpp...".into()); app.set_stt_notice("Transcribing offline via Whisper.cpp (converting to 16kHz WAV)...".into());
                         app.set_is_batch_processing(true);
                     }
                     rt_bg.spawn_blocking(move || {
                         let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&data_dir, &mp, &first_path, &lang);
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_alt.upgrade() {
-                                app.set_is_batch_processing(false);
+                                app.set_is_batch_processing(false); app.set_busy_active(false);
                                 match res {
                                     Ok(text) => {
                                         let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Whisper.cpp Transcript".into());
@@ -395,14 +395,14 @@ fn main() -> anyhow::Result<()> {
                         return;
                     };
                     if let Some(app) = w.upgrade() {
-                        app.set_stt_notice("Transcribing offline via Vosk Kaldi...".into());
+                        app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Transcribing offline via Vosk Kaldi...".into()); app.set_stt_notice("Transcribing offline via Vosk Kaldi...".into());
                         app.set_is_batch_processing(true);
                     }
                     rt_bg.spawn_blocking(move || {
                         let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&data_dir, &md, &first_path);
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_alt.upgrade() {
-                                app.set_is_batch_processing(false);
+                                app.set_is_batch_processing(false); app.set_busy_active(false);
                                 match res {
                                     Ok(text) => {
                                         let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Vosk Transcript".into());
@@ -543,7 +543,7 @@ fn main() -> anyhow::Result<()> {
                 let b_done = Arc::clone(&b_task);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = weak_done.upgrade() {
-                        app.set_is_batch_processing(false);
+                        app.set_is_batch_processing(false); app.set_busy_active(false);
                         refresh_all_ui(&app, &b_done);
                     }
                 });
@@ -1227,7 +1227,7 @@ fn main() -> anyhow::Result<()> {
         ui.on_tts_stop(move || {
             stop_f.store(true, Ordering::SeqCst);
             if let Some(app) = w.upgrade() {
-                app.set_tts_speaking(false);
+                app.set_tts_speaking(false); app.set_busy_active(false);
                 app.set_tts_status("Stopped playback.".into());
             }
         });
@@ -1281,7 +1281,7 @@ fn main() -> anyhow::Result<()> {
         ui.on_tts_speak_now(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate, vocal_preset_id| {
             stop_f.store(false, Ordering::SeqCst);
             if let Some(app) = w.upgrade() {
-                app.set_tts_speaking(true);
+                app.set_tts_speaking(true); app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Synthesizing speech...".into());
                 app.set_tts_status("Synthesizing speech...".into());
             }
             let txt = text.to_string();
@@ -1334,7 +1334,7 @@ fn main() -> anyhow::Result<()> {
                             None => "Download Piper Hindi Female (Priyamvada) or Male (Pratham) in Model Manager first.".to_string(),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_busy_active(false); app.set_tts_status(msg.into()); }
                         });
                     });
                 }
@@ -1373,7 +1373,7 @@ fn main() -> anyhow::Result<()> {
                             Err(e) => format!("{e}"),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_busy_active(false); app.set_tts_status(msg.into()); }
                         });
                     });
                 }
@@ -1408,7 +1408,7 @@ fn main() -> anyhow::Result<()> {
                             Err(e) => format!("Cloud TTS error: {e}"),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_busy_active(false); app.set_tts_status(msg.into()); }
                         });
                     });
                 }
@@ -1427,7 +1427,7 @@ fn main() -> anyhow::Result<()> {
                             Err(e) => format!("Local TTS error: {e}"),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_busy_active(false); app.set_tts_status(msg.into()); }
                         });
                     });
                 }
@@ -1586,7 +1586,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => format!("Clip cut error: {e}"),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                    if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_media_status(msg.into()); }
                 });
             });
         });
@@ -1612,7 +1612,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => format!("{e}"),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                    if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_media_status(msg.into()); }
                 });
             });
         });
@@ -1649,7 +1649,7 @@ fn main() -> anyhow::Result<()> {
                     if let Err(e) = vaani_studio::media::extract_audio_from_video(&src, &tmp_wav, start, end) {
                         let msg = format!("{e}");
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_media_status(msg.into()); }
                         });
                         return;
                     }
@@ -1675,7 +1675,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => {
                         let msg = format!("Transcription failed: {e}");
                         let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                            if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_media_status(msg.into()); }
                         });
                     }
                 }
@@ -1853,7 +1853,7 @@ fn main() -> anyhow::Result<()> {
             }
             let Some(dest) = rfd::FileDialog::new().set_file_name("vaani-studio-mastered.wav").save_file() else { return; };
             let preset = vaani_studio::audio::VocalPreset::from_id(preset_id);
-            app.set_media_status(SharedString::from(format!("Applying {} vocal mastering offline...", preset.label())));
+            app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Applying Studio Vocal Mastering offline...".into()); app.set_media_status(SharedString::from(format!("Applying {} vocal mastering offline...", preset.label())));
             let w_cb = w.clone();
             rt_mv.spawn_blocking(move || {
                 let msg = match vaani_studio::audio::master_audio_file_to_wav(&src, &dest, preset, do_trim) {
@@ -1861,7 +1861,7 @@ fn main() -> anyhow::Result<()> {
                     Err(e) => format!("Vocal mastering error: {e}"),
                 };
                 let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                    if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_media_status(msg.into()); }
                 });
             });
         });
@@ -1980,7 +1980,7 @@ fn main() -> anyhow::Result<()> {
                 .unwrap_or("hi")
                 .to_string();
             if let Some(app) = w.upgrade() {
-                app.set_is_translating(true);
+                app.set_is_translating(true); app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Translating text...".into());
                 app.set_translate_status("Translating...".into());
             }
             let models_dir = b.model_manager.models_dir().to_path_buf();
@@ -1992,7 +1992,7 @@ fn main() -> anyhow::Result<()> {
                         let res = vaani_studio::translate::translate_offline_indic_mini(&models_dir, &txt, &src_code, &tgt_code);
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_cb.upgrade() {
-                                app.set_is_translating(false);
+                                app.set_is_translating(false); app.set_busy_active(false);
                                 match res {
                                     Ok(out) => {
                                         app.set_translate_target(out.into());
@@ -2009,7 +2009,7 @@ fn main() -> anyhow::Result<()> {
                         let res = vaani_studio::translate::translate_offline_altslate_hinglish(&models_dir, &txt);
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_cb.upgrade() {
-                                app.set_is_translating(false);
+                                app.set_is_translating(false); app.set_busy_active(false);
                                 match res {
                                     Ok(out) => {
                                         app.set_translate_target(out.into());
@@ -2026,7 +2026,7 @@ fn main() -> anyhow::Result<()> {
                         let res = vaani_studio::translate::translate_online_free(&txt, &src_code, &tgt_code).await;
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_cb.upgrade() {
-                                app.set_is_translating(false);
+                                app.set_is_translating(false); app.set_busy_active(false);
                                 match res {
                                     Ok(out) => {
                                         app.set_translate_target(out.into());
@@ -2178,7 +2178,7 @@ fn main() -> anyhow::Result<()> {
             let src = std::path::PathBuf::from(app.get_selected_video_path().to_string());
             if !src.exists() { app.set_video_status("Choose a video file first.".into()); return; }
             let Some(dest) = rfd::FileDialog::new().set_file_name("extracted-full-audio.wav").save_file() else { return; };
-            app.set_video_status("Extracting FULL audio track from video...".into());
+            app.set_busy_active(true); app.set_busy_progress(-1.0); app.set_busy_label("Extracting FULL audio track from video...".into()); app.set_video_status("Extracting FULL audio track from video...".into());
             let w_cb = w.clone();
             rt_ex.spawn_blocking(move || {
                 let res = vaani_studio::media::extract_audio_from_video(&src, &dest, None, None);
@@ -2186,6 +2186,7 @@ fn main() -> anyhow::Result<()> {
                     if let Some(app) = w_cb.upgrade() {
                         match res {
                             Ok(elapsed) => {
+                                app.set_busy_active(false);
                                 app.set_extract_time_label(SharedString::from(format!("Extracted in {elapsed:.1}s ✓")));
                                 app.set_video_status(SharedString::from(format!("Saved FULL audio ({elapsed:.1}s) to {}", dest.display())));
                             }
@@ -2211,7 +2212,7 @@ fn main() -> anyhow::Result<()> {
             let tmp_wav = data_dir.join("video_full_transcribe.wav");
             let b_cb = Arc::clone(&b);
             let w_cb = w.clone();
-            app.set_video_status("Step 1/2: Extracting FULL audio from video (no 30s cutoff)...".into());
+            app.set_busy_active(true); app.set_busy_progress(0.25); app.set_busy_label("Step 1/2: Extracting FULL audio from video...".into()); app.set_video_status("Step 1/2: Extracting FULL audio from video (no 30s cutoff)...".into());
 
             rt_vt.spawn(async move {
                 let src_c = src.clone();
@@ -2242,7 +2243,7 @@ fn main() -> anyhow::Result<()> {
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_mid.upgrade() {
                         app.set_extract_time_label(SharedString::from(format!("Extracted in {elapsed:.1}s ✓")));
-                        app.set_video_status("Step 2/2: Transcribing FULL video audio... (please wait)".into());
+                        app.set_busy_progress(-1.0); app.set_busy_label("Step 2/2: Transcribing FULL video audio...".into()); app.set_video_status("Step 2/2: Transcribing FULL video audio... (please wait)".into());
                     }
                 });
 
@@ -2303,11 +2304,12 @@ fn main() -> anyhow::Result<()> {
                                 app.set_editor_title(orig_name.into());
                                 app.set_editor_text(text.into());
                                 app.set_editor_metadata(SharedString::from(format!("Language: {lang_name} • Words: {wc} • Source: Full Video")));
+                                app.set_busy_active(false);
                                 app.set_video_status(SharedString::from(format!("Full video transcribed ({wc} words)! Opened in Editor.")));
                                 app.set_active_page(3);
                                 refresh_all_ui(&app, &b_cb);
                             }
-                            Err(e) => app.set_video_status(SharedString::from(format!("Transcription failed: {e}"))),
+                            Err(e) => { app.set_busy_active(false); app.set_video_status(SharedString::from(format!("Transcription failed: {e}"))); },
                         }
                     }
                 });
@@ -2315,7 +2317,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.15.0 UI started");
+    info!("Vaani Studio v0.16.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

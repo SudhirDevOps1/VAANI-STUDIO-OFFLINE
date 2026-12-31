@@ -19,6 +19,7 @@ fn find_python_executable() -> Option<&'static str> {
     for py in ["python", "py", "python3"] {
         let mut cmd = Command::new(py);
         hide_window(&mut cmd);
+        cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
         if cmd.arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
             return Some(py);
         }
@@ -36,6 +37,7 @@ pub fn is_vosk_available() -> bool {
     if let Some(py) = find_python_executable() {
         let mut cmd = Command::new(py);
         hide_window(&mut cmd);
+        cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
         if cmd
             .args(["-c", "import vosk"])
             .output()
@@ -107,6 +109,8 @@ pub fn transcribe_with_vosk(data_dir: &Path, model_dir: &Path, audio_path: &Path
     if let Some(py) = find_python_executable() {
         let py_script = r#"
 import sys, wave, json
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 from vosk import Model, KaldiRecognizer, SetLogLevel
 SetLogLevel(-1)
 model = Model(sys.argv[1])
@@ -128,6 +132,7 @@ print(" ".join(parts))
 "#;
         let mut cmd = Command::new(py);
         hide_window(&mut cmd);
+        cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
         let out = cmd
             .args([
                 "-c",

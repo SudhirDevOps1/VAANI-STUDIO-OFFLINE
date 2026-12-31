@@ -1,0 +1,73 @@
+import { Theme } from "../themes/tokens.slint";
+
+/// Global animated progress & activity bar shown whenever any extraction,
+/// transcription, TTS synthesis, translation, mastering, or download is running.
+export component ActivityBar inherits Rectangle {
+    in property <bool> active: false;
+    in property <string> label: "";
+    /// 0.0..1.0 for determinate progress; < 0.0 for animated indeterminate pulse.
+    in property <float> progress: -1.0;
+
+    height: root.active ? 34px : 0px;
+    clip: true;
+    background: #0D1B38;
+    border-width: root.active ? 1px : 0px;
+    border-color: Theme.accent-blue.transparentize(0.45);
+    animate height { duration: 150ms; easing: ease-out; }
+
+    property <float> pulse-phase: mod(animation-tick() / 1.4s, 1.0);
+
+    if root.active : VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 5px;
+        padding-bottom: 5px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: root.label != "" ? root.label : "Working...";
+                color: Theme.accent-cyan;
+                font-size: 11.5px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.progress >= 0.0 ? (Math.round(root.progress * 100.0) + "%") : "Processing...";
+                color: #FFFFFF;
+                font-size: 11px;
+                font-weight: 700;
+            }
+        }
+
+        // Track
+        Rectangle {
+            height: 5px;
+            border-radius: 3px;
+            background: #14264D;
+            clip: true;
+
+            // Determinate Fill
+            if root.progress >= 0.0 : Rectangle {
+                x: 0px;
+                y: 0px;
+                height: parent.height;
+                width: parent.width * max(0.03, min(1.0, root.progress));
+                border-radius: 3px;
+                background: @linear-gradient(90deg, #2563EB 0%, #22D3EE 100%);
+                animate width { duration: 140ms; easing: ease-out; }
+            }
+
+            // Indeterminate Smooth Sliding Bar
+            if root.progress < 0.0 : Rectangle {
+                y: 0px;
+                height: parent.height;
+                width: parent.width * 0.28;
+                x: (parent.width + self.width) * root.pulse-phase - self.width;
+                border-radius: 3px;
+                background: @linear-gradient(90deg, #2563EB 0%, #22D3EE 50%, #8B5CF6 100%);
+            }
+        }
+    }
+}
