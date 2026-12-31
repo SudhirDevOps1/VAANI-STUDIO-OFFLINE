@@ -35,3 +35,16 @@ fn pure_rust_clip_cutter_trims_and_normalizes_wav() {
     assert!((dur - 1.5).abs() < 0.02, "Expected ~1.5s trimmed clip, got {dur}");
     assert!(dst.exists());
 }
+
+#[test]
+fn trusted_release_url_allowlist_blocks_foreign_urls() {
+    assert!(vaani_studio::updater::is_trusted_release_url(
+        "https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/download/v0.7.0/VaaniStudio-Setup-0.7.0-x64.exe"
+    ));
+    assert!(!vaani_studio::updater::is_trusted_release_url(
+        "https://evil.example.com/setup.exe"
+    ));
+    assert!(!vaani_studio::updater::is_trusted_release_url(
+        "https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/download/v0.7.0/readme.txt"
+    ));
+}

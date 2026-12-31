@@ -995,9 +995,71 @@ fn main() -> anyhow::Result<()> {
         vaani_studio::updater::open_url_in_browser(&url);
     });
 
-    ui.on_open_update_url(move || {
+    let rt_self_up = Arc::clone(&rt);
+        let w_self_up = ui.as_weak();
+        let update_in_progress = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        ui.on_open_update_url(move || {
+            if update_in_progress.swap(true, Ordering::SeqCst) {
+                return;
+            }
             let url = url_store.lock().clone();
-            vaani_studio::updater::open_url_in_browser(&url);
+            if !vaani_studio::updater::is_trusted_release_url(&url) {
+                update_in_progress.store(false, Ordering::SeqCst);
+                vaani_studio::updater::open_url_in_browser(&url);
+                return;
+            }
+            let w_cb = w_self_up.clone();
+            let flag = Arc::clone(&update_in_progress);
+            if let Some(app) = w_cb.upgrade() {
+                app.set_update_label("Downloading Update 0%...".into());
+                app.set_update_status_text("Downloading Vaani Studio Setup installer...".into());
+            }
+            rt_self_up.spawn(async move {
+                let w_prog = w_cb.clone();
+                let res = vaani_studio::updater::download_installer(&url, move |p| {
+                    let pct = (p * 100.0).round() as u32;
+                    let w_p = w_prog.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_p.upgrade() {
+                            app.set_update_label(SharedString::from(format!("Downloading {pct}%...")));
+                        }
+                    });
+                })
+                .await;
+
+                match res {
+                    Ok(exe_path) => {
+                        let w_fin = w_cb.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_fin.upgrade() {
+                                app.set_update_label("Installing & Restarting...".into());
+                                app.set_update_status_text("Launching setup installer — Vaani Studio will restart automatically.".into());
+                            }
+                        });
+                        if vaani_studio::updater::launch_installer_silent(&exe_path).is_ok() {
+                            tokio::time::sleep(Duration::from_millis(600)).await;
+                            let _ = slint::invoke_from_event_loop(move || {
+                                let _ = slint::quit_event_loop();
+                            });
+                        } else {
+                            flag.store(false, Ordering::SeqCst);
+                            vaani_studio::updater::open_url_in_browser(&url);
+                        }
+                    }
+                    Err(e) => {
+                        flag.store(false, Ordering::SeqCst);
+                        let msg = format!("Auto-download failed ({e}) — opening browser...");
+                        let w_err = w_cb.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_err.upgrade() {
+                                app.set_update_label("Retry Update".into());
+                                app.set_update_status_text(msg.into());
+                            }
+                        });
+                        vaani_studio::updater::open_url_in_browser(&url);
+                    }
+                }
+            });
         });
     }
 
@@ -1288,7 +1350,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.6.0 UI started");
+    info!("Vaani Studio v0.7.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

@@ -7,7 +7,7 @@ component NavItem inherits Rectangle {
     in property <bool> active: false;
     callback clicked();
 
-    height: 36px;
+    height: 32px;
     border-radius: 10px;
     background: root.active ? Theme.grad-nav-active
         : (ta.pressed ? #1E3A8A : (ta.has-hover ? Theme.bg-hover : transparent));
@@ -62,7 +62,7 @@ export component Sidebar inherits Rectangle {
             horizontal-scrollbar-policy: always-off;
 
             VerticalLayout {
-                spacing: 4px;
+                spacing: 2px;
                 padding-right: 4px;
 
                 NavItem { icon-source: @image-url("../icons/home.svg"); label: "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }

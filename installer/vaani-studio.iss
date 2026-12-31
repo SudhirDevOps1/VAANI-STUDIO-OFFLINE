@@ -1,6 +1,6 @@
 ; Vaani Studio — Windows 10/11 Native Installer (Inno Setup 6)
 #define MyAppName "Vaani Studio"
-#define MyAppVersion "0.6.0"
+#define MyAppVersion "0.7.0"
 #define MyAppPublisher "Vaani Studio"
 #define MyAppExeName "vaani-studio.exe"
 
@@ -23,6 +23,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
+CloseApplications=yes
+RestartApplications=yes
 UninstallDisplayName={#MyAppName}
 
 [Languages]
