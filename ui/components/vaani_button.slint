@@ -1,0 +1,50 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component VaaniButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> has-icon: false;
+    in property <image> icon-source;
+    in property <color> bg-normal: Theme.accent-blue;
+    in property <color> bg-hover: Theme.accent-blue-bright;
+    in property <color> bg-pressed: #1E40AF;
+    in property <color> fg-color: #FFFFFF;
+    in property <color> border-col: transparent;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 8px;
+    border-width: root.border-col == transparent ? 0px : 1px;
+    border-color: root.border-col;
+    background: ta.pressed ? root.bg-pressed : (ta.has-hover ? root.bg-hover : root.bg-normal);
+
+    animate background { duration: 140ms; easing: ease-out; }
+    animate border-color { duration: 140ms; easing: ease-out; }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.has-icon : Image {
+            source: root.icon-source;
+            colorize: root.fg-color;
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2 + (ta.pressed ? 1px : 0px);
+        }
+
+        Text {
+            text: root.label;
+            color: root.fg-color;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}

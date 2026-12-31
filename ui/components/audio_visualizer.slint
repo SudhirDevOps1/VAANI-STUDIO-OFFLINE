@@ -18,6 +18,8 @@ export component AudioVisualizer inherits Rectangle {
             border-radius: 2.5px;
             background: idx < 4 ? Theme.accent-emerald
                 : (idx < 8 ? Theme.accent-cyan : Theme.accent-blue-bright);
+
+            animate height { duration: 90ms; easing: ease-out; }
         }
     }
 }

@@ -183,7 +183,8 @@ export component DashboardPage inherits Rectangle {
                                             x: 6px; y: 6px;
                                             width: 126px; height: 126px;
                                             border-radius: 63px;
-                                            background: mic-ta.has-hover ? #132245 : #0D1833;
+                                            background: mic-ta.pressed ? #1D4ED8 : (mic-ta.has-hover ? #132245 : #0D1833);
+                                            animate background { duration: 140ms; easing: ease-out; }
 
                                             Image {
                                                 source: @image-url("../icons/mic.svg");
@@ -211,7 +212,8 @@ export component DashboardPage inherits Rectangle {
                                         min-width: 84px;
                                         horizontal-stretch: 1;
                                         border-radius: 8px;
-                                        background: p-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                                        background: p-ta.pressed ? #1E40AF : (p-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue);
+                                        animate background { duration: 130ms; easing: ease-out; }
                                         p-ta := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => {
@@ -243,7 +245,8 @@ export component DashboardPage inherits Rectangle {
                                         height: 34px;
                                         width: 72px;
                                         border-radius: 8px;
-                                        background: s-ta.has-hover ? #5B1828 : Theme.accent-danger-bg;
+                                        background: s-ta.pressed ? #7F1D1D : (s-ta.has-hover ? #5B1828 : Theme.accent-danger-bg);
+                                        animate background { duration: 130ms; easing: ease-out; }
                                         border-width: 1px;
                                         border-color: Theme.accent-danger.transparentize(0.4);
                                         s-ta := TouchArea {
@@ -273,7 +276,8 @@ export component DashboardPage inherits Rectangle {
                                         height: 34px;
                                         width: 70px;
                                         border-radius: 8px;
-                                        background: c-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                                        background: c-ta.pressed ? #1E293B : (c-ta.has-hover ? Theme.bg-hover : Theme.bg-pill);
+                                        animate background { duration: 130ms; easing: ease-out; }
                                         border-width: 1px;
                                         border-color: Theme.border-subtle;
                                         c-ta := TouchArea {

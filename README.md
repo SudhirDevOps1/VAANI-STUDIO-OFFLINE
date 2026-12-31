@@ -66,7 +66,7 @@ Vaani Studio **never bundles large models in the installer** and **never downloa
 
 ## Quick Start (Windows 10 / 11)
 
-1. Download **`VaaniStudio-Setup-0.3.0-x64.exe`** from [GitHub Releases](https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest) and run the installer.
+1. Download **`VaaniStudio-Setup-0.5.0-x64.exe`** from [GitHub Releases](https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest) and run the installer.
 2. Open **Vaani Studio** → go to **Model Manager** → click **Quick Setup (VAD + Hindi + English)** (or download your preferred regional pack).
 3. Return to **Dashboard** or **Live Voice Typing**, pick your language, and press **Start** — or drop any WAV/MP3/FLAC/OGG/M4A file into **Audio Transcription**.
 
@@ -86,3 +86,23 @@ iscc installer\vaani-studio.iss
 - **Silero VAD:** MIT License
 - **Slint UI Toolkit:** GPL-3.0 / Royalty-Free Desktop License
 - **Vaani Studio:** Apache-2.0 License
+
+---
+
+## New in v0.4.0 – v0.5.0
+- **In-App Update Checker:** Automatically checks GitHub Releases on startup (and on demand) and surfaces a 1-click update pill in the TopBar whenever a new version is published.
+- **TTS Voice Studio (Local + Cloud API):** Offline Windows SAPI text-to-speech (Speak Aloud & Save `.wav`) plus optional OpenAI-compatible `/v1/audio/speech` API synthesis (OpenAI, Kokoro-FastAPI, Piper HTTP).
+- **Hybrid STT Option:** Offline TinyASR remains the default engine; optionally transcribe audio via any OpenAI-compatible `/v1/audio/transcriptions` endpoint (OpenAI, Groq, local `whisper.cpp`).
+- **Media & Clip Studio:** Video-to-Audio extraction (`MP4/MKV/MOV/WEBM/AVI` via FFmpeg) + **pure-Rust offline Audio Clip Cutter & Normalizer** (trim `[start → end]` to `.wav` with zero external dependencies) + 1-click **Extract & Transcribe**.
+- **Smooth UI Micro-Animations:** Tactile hover/press animations on buttons, language chips, sidebar nav items, and live audio equalizer bars.
+
+---
+
+## Special Thanks & Open-Source Credits
+Huge thanks to the open-source authors and communities whose work makes **Vaani Studio** possible:
+- **[TinyASR / TinyLID / TinyPar](https://github.com/dkaraush/tinyasr)** by **Dmytro Karaush** & **[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)** (Apache-2.0) — ultra-compact INT4 Zipformer/Zapformer offline speech recognition in pure Rust.
+- **[Silero VAD](https://github.com/snakers4/silero-vad)** (MIT) — accurate voice activity detection.
+- **[Slint](https://slint.dev)** (GPL-3.0 / Royalty-Free) — native Rust desktop UI toolkit.
+- **[CPAL](https://github.com/RustAudio/cpal)**, **[Symphonia](https://github.com/pdeljanov/Symphonia)**, & **[Hound](https://github.com/ruuda/hound)** — cross-platform audio capture and pure-Rust decoding/WAV encoding.
+- **[SQLite](https://sqlite.org)** & **[rusqlite](https://github.com/rusqlite/rusqlite)** — fast local database with WAL mode and backup/restore.
+- **[FFmpeg](https://ffmpeg.org)**, **[Inno Setup](https://jrsoftware.org/isinfo.php)**, & **[Lucide Icons](https://lucide.dev)** — video extraction, Windows installer packaging, and crisp vector iconography.

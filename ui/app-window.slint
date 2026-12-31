@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.4.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.5.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -64,6 +64,7 @@ export component AppWindow inherits Window {
     in property <string> model-notice: "";
 
     // TTS Studio State
+    in-out property <string> tts-script: "";
     in property <[string]> local-tts-voices: ["System Default Voice"];
     in-out property <int> selected-tts-voice: 0;
     in-out property <int> tts-rate: 0;
@@ -119,6 +120,7 @@ export component AppWindow inherits Window {
     callback editor-redo();
     callback editor-replace-all(string, string);
     callback editor-export(string);
+    callback editor-send-to-tts(string);
     callback history-search(string);
     callback history-open(string);
     callback history-delete(string);
@@ -250,6 +252,7 @@ export component AppWindow inherits Window {
                     redo => { root.editor-redo(); }
                     replace-all(f, r) => { root.editor-replace-all(f, r); }
                     export-as(fmt) => { root.editor-export(fmt); }
+                    send-to-tts(t) => { root.editor-send-to-tts(t); }
                 }
 
                 if root.active-page == 4 : HistoryPage {
@@ -323,9 +326,12 @@ export component AppWindow inherits Window {
 
                 if root.active-page == 10 : AboutPage {
                     tinyasr-api-version: root.tinyasr-api-version;
+                    update-status-text: root.update-status-text;
+                    check-updates-now => { root.check-updates-now(); }
                 }
 
                 if root.active-page == 11 : TtsStudioPage {
+                    tts-text <=> root.tts-script;
                     local-voices: root.local-tts-voices;
                     selected-voice-index <=> root.selected-tts-voice;
                     speech-rate <=> root.tts-rate;

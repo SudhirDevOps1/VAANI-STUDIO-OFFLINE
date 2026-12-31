@@ -10,7 +10,8 @@ component NavItem inherits Rectangle {
     height: 36px;
     border-radius: 10px;
     background: root.active ? Theme.grad-nav-active
-        : (ta.has-hover ? Theme.bg-hover : transparent);
+        : (ta.pressed ? #1E3A8A : (ta.has-hover ? Theme.bg-hover : transparent));
+    animate background { duration: 130ms; easing: ease-out; }
 
     ta := TouchArea {
         mouse-cursor: pointer;

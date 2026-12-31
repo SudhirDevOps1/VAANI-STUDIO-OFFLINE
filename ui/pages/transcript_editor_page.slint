@@ -15,6 +15,7 @@ export component TranscriptEditorPage inherits Rectangle {
     callback redo();
     callback replace-all(string, string);
     callback export-as(string);
+    callback send-to-tts(string);
 
     background: transparent;
 
@@ -53,6 +54,7 @@ export component TranscriptEditorPage inherits Rectangle {
                         { label: "VTT", id: "vtt" },
                         { label: "MD", id: "md" },
                         { label: "JSON", id: "json" },
+                        { label: "Read in TTS", id: "tts" },
                     ] : Rectangle {
                         height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
                         background: tb-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
@@ -63,6 +65,7 @@ export component TranscriptEditorPage inherits Rectangle {
                                 if item.id == "undo" { root.undo(); }
                                 else if item.id == "redo" { root.redo(); }
                                 else if item.id == "copy" { root.copy-all(); }
+                                else if item.id == "tts" { root.send-to-tts(root.transcript-text); }
                                 else { root.export-as(item.id); }
                             }
                         }

@@ -498,6 +498,10 @@ fn main() -> anyhow::Result<()> {
             let b_dl = Arc::clone(&b);
             let w_dl = w.clone();
             rt_bg.spawn(async move {
+                if id != "silero_vad" && id != "tinylid" && id != "tinypar" && !b_dl.model_manager.is_installed("silero_vad") {
+                    update_model_row_progress(&w_dl, "silero_vad", true, 0.05, "Auto-installing required Silero VAD...");
+                    let _ = b_dl.model_manager.download_model("silero_vad", &b_dl.db, |_| {}).await;
+                }
                 let w_prog = w_dl.clone();
                 let id_prog = id.clone();
                 let res = b_dl
@@ -1019,6 +1023,7 @@ fn main() -> anyhow::Result<()> {
         let rt_tts = Arc::clone(&rt);
         let voices = local_voices.clone();
         ui.on_tts_speak_now(move |text, voice_idx, rate, use_cloud| {
+            if let Some(app) = w.upgrade() { app.set_tts_speaking(true); }
             let txt = text.to_string();
             let v_name = voices.get(voice_idx as usize).cloned().unwrap_or_else(|| "System Default Voice".into());
             let w_cb = w.clone();
@@ -1037,7 +1042,7 @@ fn main() -> anyhow::Result<()> {
                         Err(e) => format!("Cloud TTS error: {e}"),
                     };
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
                     });
                 });
             } else {
@@ -1047,7 +1052,7 @@ fn main() -> anyhow::Result<()> {
                         Err(e) => format!("Local TTS error: {e}"),
                     };
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
                     });
                 });
             }
@@ -1079,7 +1084,7 @@ fn main() -> anyhow::Result<()> {
                         Err(e) => format!("Cloud TTS export error: {e}"),
                     };
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
                     });
                 });
             } else {
@@ -1089,7 +1094,7 @@ fn main() -> anyhow::Result<()> {
                         Err(e) => format!("Local WAV export error: {e}"),
                     };
                     let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
                     });
                 });
             }
@@ -1268,7 +1273,18 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.4.0 UI started");
+
+    {
+        let w = ui.as_weak();
+        ui.on_editor_send_to_tts(move |text| {
+            if let Some(app) = w.upgrade() {
+                app.set_tts_script(text);
+                app.set_active_page(11);
+            }
+        });
+    }
+
+    info!("Vaani Studio v0.5.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

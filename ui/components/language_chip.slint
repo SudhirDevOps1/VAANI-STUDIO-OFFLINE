@@ -8,11 +8,15 @@ export component LanguageChip inherits Rectangle {
 
     height: 34px;
     border-radius: 8px;
-    background: root.selected ? Theme.accent-blue
-        : (touch.has-hover ? Theme.bg-hover : Theme.bg-pill);
+    background: touch.pressed ? #1D4ED8
+        : (root.selected ? Theme.accent-blue
+        : (touch.has-hover ? Theme.bg-hover : Theme.bg-pill));
     border-width: 1px;
     border-color: root.selected ? Theme.accent-blue-bright
-        : (root.installed ? #28467A : Theme.border-subtle);
+        : (touch.has-hover ? Theme.border-accent : (root.installed ? #28467A : Theme.border-subtle));
+
+    animate background { duration: 140ms; easing: ease-out; }
+    animate border-color { duration: 140ms; easing: ease-out; }
 
     touch := TouchArea {
         mouse-cursor: pointer;
