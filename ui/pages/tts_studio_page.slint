@@ -1,0 +1,153 @@
+import { ScrollView, TextEdit, LineEdit } from "std-widgets.slint";
+import { Theme } from "../themes/tokens.slint";
+
+export component TtsStudioPage inherits Rectangle {
+    in-out property <string> tts-text: "";
+    in property <[string]> local-voices: ["System Default Voice"];
+    in-out property <int> selected-voice-index: 0;
+    in-out property <int> speech-rate: 0;
+    in-out property <bool> use-cloud-api: false;
+    in property <string> tts-status: "Ready — Local Windows Offline TTS (SAPI) or Optional Cloud API";
+    in property <bool> is-speaking: false;
+
+    callback speak-now(string, int, int, bool);
+    callback export-audio(string, int, int, bool);
+    callback toggle-tts-mode();
+    callback select-voice(int);
+    callback change-rate(int);
+
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+
+            Rectangle {
+                height: 68px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px;
+                    alignment: space-between;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: "Text-to-Speech Studio (Local Offline + Optional Cloud API)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                        Text { text: root.tts-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
+                    }
+
+                    Rectangle {
+                        height: 32px; y: (parent.height - self.height) / 2; border-radius: 8px;
+                        background: root.use-cloud-api ? Theme.accent-purple.transparentize(0.75) : Theme.accent-emerald.transparentize(0.82);
+                        border-width: 1px; border-color: root.use-cloud-api ? Theme.accent-purple : Theme.accent-emerald;
+                        md-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-tts-mode(); } }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            Text {
+                                text: root.use-cloud-api ? "Engine: Cloud / Custom API" : "Engine: Local Offline (SAPI)";
+                                color: root.use-cloud-api ? #E9D5FF : Theme.accent-emerald;
+                                font-size: 11.5px; font-weight: 700; vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Voice & Speed Controls
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Text { text: "Speech Rate:"; width: 100px; color: Theme.text-secondary; font-size: 12.5px; vertical-alignment: center; }
+                        for r in [-4, -2, 0, 2, 4] : Rectangle {
+                            width: 44px; height: 30px; border-radius: 7px;
+                            background: root.speech-rate == r ? Theme.accent-blue : Theme.bg-pill;
+                            r-ta := TouchArea { mouse-cursor: pointer; clicked => { root.change-rate(r); } }
+                            Text { text: r > 0 ? "+" + r : r; color: #FFFFFF; font-size: 11.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Local Voices:"; width: 100px; color: Theme.text-secondary; font-size: 12.5px; vertical-alignment: center; }
+                        for v[idx] in root.local-voices : Rectangle {
+                            height: 30px; border-radius: 7px;
+                            background: root.selected-voice-index == idx ? Theme.accent-blue : Theme.bg-pill;
+                            v-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-voice(idx); } }
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px;
+                                Text { text: v; color: #FFFFFF; font-size: 11.5px; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Text Input + Action Buttons
+            Rectangle {
+                min-height: 280px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    Text { text: "Script to Synthesize"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+
+                    TextEdit {
+                        min-height: 180px;
+                        text <=> root.tts-text;
+                        font-size: 15px;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.accent-blue;
+                            sp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.speak-now(root.tts-text, root.selected-voice-index, root.speech-rate, root.use-cloud-api); } }
+                            HorizontalLayout {
+                                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                                Image { source: @image-url("../icons/volume.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                Text { text: root.is-speaking ? "Speaking..." : "Speak Aloud"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
+                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-audio(root.tts-text, root.selected-voice-index, root.speech-rate, root.use-cloud-api); } }
+                            HorizontalLayout {
+                                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                                Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                Text { text: root.use-cloud-api ? "Synthesize & Save MP3" : "Save Offline WAV"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

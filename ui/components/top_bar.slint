@@ -4,9 +4,12 @@ import { StatusBadge } from "status_badge.slint";
 export component TopBar inherits Rectangle {
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
+    in property <bool> update-available: false;
+    in property <string> update-label: "";
     callback open-settings();
     callback open-models();
     callback open-about();
+    callback open-update-url();
 
     height: Theme.topbar-height;
     background: Theme.bg-window;
@@ -23,38 +26,42 @@ export component TopBar inherits Rectangle {
 
             Image {
                 source: @image-url("../../assets/vaani-studio.png");
-                width: 36px;
-                height: 36px;
+                width: 36px; height: 36px;
                 y: (parent.height - self.height) / 2;
             }
 
             VerticalLayout {
                 alignment: center;
                 spacing: 1px;
-
-                Text {
-                    text: "Vaani Studio";
-                    color: Theme.text-primary;
-                    font-size: 16px;
-                    font-weight: 700;
-                }
-
-                Text {
-                    text: "Offline AI Speech to Text";
-                    color: Theme.text-secondary;
-                    font-size: 10.5px;
-                    font-weight: 500;
-                }
+                Text { text: "Vaani Studio"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
+                Text { text: "Offline AI Speech to Text"; color: Theme.text-secondary; font-size: 10.5px; font-weight: 500; }
             }
         }
 
         HorizontalLayout {
+            spacing: 10px;
             alignment: center;
+
             StatusBadge {
                 y: (parent.height - self.height) / 2;
                 label: root.engine-status;
                 dot-color: root.model-ready ? Theme.accent-emerald : Theme.accent-amber;
                 text-color: root.model-ready ? Theme.accent-emerald : Theme.text-primary;
+            }
+
+            if root.update-available : Rectangle {
+                height: 30px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 15px;
+                background: Theme.accent-emerald.transparentize(0.82);
+                border-width: 1px;
+                border-color: Theme.accent-emerald;
+                up-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-update-url(); } }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px; spacing: 6px;
+                    Image { source: @image-url("../icons/download.svg"); colorize: Theme.accent-emerald; width: 13px; height: 13px; y: (parent.height - self.height) / 2; }
+                    Text { text: root.update-label; color: Theme.accent-emerald; font-size: 11.5px; font-weight: 700; vertical-alignment: center; }
+                }
             }
         }
 
@@ -63,9 +70,7 @@ export component TopBar inherits Rectangle {
             alignment: end;
 
             Rectangle {
-                width: 34px; height: 34px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 8px;
+                width: 34px; height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;
                 background: mdl-ta.has-hover ? Theme.bg-hover : Theme.bg-card;
                 border-width: 1px; border-color: Theme.border-subtle;
                 mdl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-models(); } }
@@ -73,9 +78,7 @@ export component TopBar inherits Rectangle {
             }
 
             Rectangle {
-                width: 34px; height: 34px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 8px;
+                width: 34px; height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;
                 background: set-ta.has-hover ? Theme.bg-hover : Theme.bg-card;
                 border-width: 1px; border-color: Theme.border-subtle;
                 set-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-settings(); } }
@@ -83,9 +86,7 @@ export component TopBar inherits Rectangle {
             }
 
             Rectangle {
-                width: 34px; height: 34px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 8px;
+                width: 34px; height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;
                 background: abt-ta.has-hover ? Theme.bg-hover : Theme.bg-card;
                 border-width: 1px; border-color: Theme.border-subtle;
                 abt-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-about(); } }
@@ -95,9 +96,6 @@ export component TopBar inherits Rectangle {
     }
 
     Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        width: parent.width;
-        background: Theme.border-subtle;
+        y: parent.height - 1px; height: 1px; width: parent.width; background: Theme.border-subtle;
     }
 }

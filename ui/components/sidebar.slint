@@ -68,6 +68,8 @@ export component Sidebar inherits Rectangle {
                 NavItem { icon-source: @image-url("../icons/mic.svg"); label: "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
                 NavItem { icon-source: @image-url("../icons/music.svg"); label: "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
                 NavItem { icon-source: @image-url("../icons/edit.svg"); label: "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
+                NavItem { icon-source: @image-url("../icons/volume.svg"); label: "TTS Voice Studio"; active: root.active-page == 11; clicked => { root.active-page = 11; } }
+                NavItem { icon-source: @image-url("../icons/scissors.svg"); label: "Media & Clip Studio"; active: root.active-page == 12; clicked => { root.active-page = 12; } }
                 NavItem { icon-source: @image-url("../icons/history.svg"); label: "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
                 NavItem { icon-source: @image-url("../icons/cube.svg"); label: "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
                 NavItem { icon-source: @image-url("../icons/globe.svg"); label: "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }

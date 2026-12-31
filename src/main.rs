@@ -914,7 +914,361 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.3.0 UI started");
+
+    // Populate local Windows TTS voices & API settings
+    let local_voices = vaani_studio::tts::list_local_windows_voices();
+    let shared_voices: Vec<SharedString> = local_voices.iter().map(|v| SharedString::from(v.as_str())).collect();
+    ui.set_local_tts_voices(ModelRc::from(Rc::new(VecModel::from(shared_voices))));
+    {
+        let cfg = backend.settings.lock().clone();
+        ui.set_api_base_url(cfg.api_base_url.into());
+        ui.set_api_key(cfg.api_key.into());
+        ui.set_cloud_stt_model(cfg.cloud_stt_model.into());
+        ui.set_cloud_tts_model(cfg.cloud_tts_model.into());
+        ui.set_cloud_tts_voice(cfg.cloud_tts_voice.into());
+    }
+
+    let latest_update_url = Arc::new(parking_lot::Mutex::new(
+        "https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest".to_string(),
+    ));
+
+    // Startup GitHub Release update check (non-blocking)
+    {
+        let w_up = ui.as_weak();
+        let url_store = Arc::clone(&latest_update_url);
+        rt.spawn(async move {
+            if let Ok(info) = vaani_studio::updater::check_for_updates(env!("CARGO_PKG_VERSION")).await {
+                *url_store.lock() = info.installer_url.unwrap_or(info.release_url);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_up.upgrade() {
+                        if info.update_available {
+                            app.set_update_available(true);
+                            app.set_update_label(SharedString::from(format!("Update v{} Available", info.latest_version)));
+                            app.set_update_status_text(SharedString::from(format!("New version v{} available!", info.latest_version)));
+                        } else {
+                            app.set_update_status_text(SharedString::from(format!("v{} (Up to date)", info.current_version)));
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    {
+        let w_up = ui.as_weak();
+        let rt_up = Arc::clone(&rt);
+        let url_store = Arc::clone(&latest_update_url);
+        ui.on_check_updates_now(move || {
+            let w_inner = w_up.clone();
+            let u_inner = Arc::clone(&url_store);
+            rt_up.spawn(async move {
+                let res = vaani_studio::updater::check_for_updates(env!("CARGO_PKG_VERSION")).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_inner.upgrade() {
+                        match res {
+                            Ok(info) if info.update_available => {
+                                *u_inner.lock() = info.installer_url.unwrap_or(info.release_url);
+                                app.set_update_available(true);
+                                app.set_update_label(SharedString::from(format!("Update v{} Available", info.latest_version)));
+                                app.set_update_status_text(SharedString::from(format!("New version v{} available!", info.latest_version)));
+                            }
+                            Ok(info) => {
+                                app.set_update_status_text(SharedString::from(format!("v{} — You are on the latest version.", info.current_version)));
+                            }
+                            Err(e) => {
+                                app.set_update_status_text(SharedString::from(format!("Update check offline/unavailable ({e})")));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let url_store = Arc::clone(&latest_update_url);
+        ui.on_open_update_url(move || {
+            let url = url_store.lock().clone();
+            vaani_studio::updater::open_url_in_browser(&url);
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_save_api_settings(move |base, key, stt_m, tts_m, tts_v| {
+            {
+                let mut cfg = b.settings.lock();
+                cfg.api_base_url = base.to_string();
+                cfg.api_key = key.to_string();
+                cfg.cloud_stt_model = stt_m.to_string();
+                cfg.cloud_tts_model = tts_m.to_string();
+                cfg.cloud_tts_voice = tts_v.to_string();
+                let _ = cfg.save(&b.db);
+            }
+            if let Some(app) = w.upgrade() {
+                app.set_settings_notice("Saved API settings locally.".into());
+            }
+        });
+    }
+
+    // TTS Studio: Speak Aloud + Export WAV/MP3
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_tts = Arc::clone(&rt);
+        let voices = local_voices.clone();
+        ui.on_tts_speak_now(move |text, voice_idx, rate, use_cloud| {
+            let txt = text.to_string();
+            let v_name = voices.get(voice_idx as usize).cloned().unwrap_or_else(|| "System Default Voice".into());
+            let w_cb = w.clone();
+            let b_cb = Arc::clone(&b);
+            if use_cloud {
+                let cfg = b_cb.settings.lock().clone();
+                let tmp = b_cb.data_dir.join("tts_preview.wav");
+                rt_tts.spawn(async move {
+                    let req = vaani_studio::tts::TtsRequest {
+                        text: txt, use_cloud_api: true, local_voice: v_name, rate, volume: 100,
+                        api_base_url: cfg.api_base_url, api_key: cfg.api_key,
+                        api_model: cfg.cloud_tts_model, api_voice: cfg.cloud_tts_voice,
+                    };
+                    let msg = match vaani_studio::tts::synthesize_cloud_api(&req, &tmp).await {
+                        Ok(_) => format!("Cloud TTS audio saved to {}", tmp.display()),
+                        Err(e) => format!("Cloud TTS error: {e}"),
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                    });
+                });
+            } else {
+                rt_tts.spawn_blocking(move || {
+                    let msg = match vaani_studio::tts::speak_local_windows(&txt, &v_name, rate, 100) {
+                        Ok(_) => "Finished speaking locally via Windows SAPI.".to_string(),
+                        Err(e) => format!("Local TTS error: {e}"),
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                    });
+                });
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_tts = Arc::clone(&rt);
+        let voices = local_voices.clone();
+        ui.on_tts_export_audio(move |text, voice_idx, rate, use_cloud| {
+            let ext = if use_cloud { "mp3" } else { "wav" };
+            let Some(dest) = rfd::FileDialog::new().set_file_name(format!("vaani-speech.{ext}")).save_file() else { return; };
+            let txt = text.to_string();
+            let v_name = voices.get(voice_idx as usize).cloned().unwrap_or_else(|| "System Default Voice".into());
+            let w_cb = w.clone();
+            let b_cb = Arc::clone(&b);
+            if use_cloud {
+                let cfg = b_cb.settings.lock().clone();
+                rt_tts.spawn(async move {
+                    let req = vaani_studio::tts::TtsRequest {
+                        text: txt, use_cloud_api: true, local_voice: v_name, rate, volume: 100,
+                        api_base_url: cfg.api_base_url, api_key: cfg.api_key,
+                        api_model: cfg.cloud_tts_model, api_voice: cfg.cloud_tts_voice,
+                    };
+                    let msg = match vaani_studio::tts::synthesize_cloud_api(&req, &dest).await {
+                        Ok(_) => format!("Exported Cloud TTS to {}", dest.display()),
+                        Err(e) => format!("Cloud TTS export error: {e}"),
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                    });
+                });
+            } else {
+                rt_tts.spawn_blocking(move || {
+                    let msg = match vaani_studio::tts::synthesize_local_wav(&txt, &v_name, rate, 100, &dest) {
+                        Ok(_) => format!("Exported offline WAV to {}", dest.display()),
+                        Err(e) => format!("Local WAV export error: {e}"),
+                    };
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                    });
+                });
+            }
+        });
+    }
+
+    // Media & Clip Studio Callbacks
+    {
+        let w = ui.as_weak();
+        ui.on_media_pick_file(move || {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Video & Audio", &["mp4", "mkv", "mov", "webm", "avi", "wav", "mp3", "flac", "ogg", "m4a"])
+                .pick_file()
+            {
+                if let Some(app) = w.upgrade() {
+                    app.set_selected_media_path(path.to_string_lossy().to_string().into());
+                    app.set_media_status("Media file loaded. Set start/end seconds or extract audio.".into());
+                }
+            }
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_m = Arc::clone(&rt);
+        ui.on_media_cut_clip(move |s_str, e_str, normalize| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() {
+                app.set_media_status("Please choose an audio file first.".into());
+                return;
+            }
+            let Some(dest) = rfd::FileDialog::new().set_file_name("vaani-clip.wav").save_file() else { return; };
+            let start = s_str.parse::<f32>().unwrap_or(0.0);
+            let end = e_str.parse::<f32>().unwrap_or(0.0);
+            let w_cb = w.clone();
+            rt_m.spawn_blocking(move || {
+                let msg = match vaani_studio::media::cut_audio_clip(&src, &dest, start, end, normalize) {
+                    Ok(dur) => format!("Saved {dur:.1}s trimmed offline clip to {}", dest.display()),
+                    Err(e) => format!("Clip cut error: {e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                });
+            });
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_m = Arc::clone(&rt);
+        ui.on_media_extract_video(move |s_str, e_str| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() {
+                app.set_media_status("Please choose a video file first.".into());
+                return;
+            }
+            let Some(dest) = rfd::FileDialog::new().set_file_name("extracted-audio.wav").save_file() else { return; };
+            let start = s_str.parse::<f32>().ok();
+            let end = e_str.parse::<f32>().ok();
+            let w_cb = w.clone();
+            rt_m.spawn_blocking(move || {
+                let msg = match vaani_studio::media::extract_audio_from_video(&src, &dest, start, end) {
+                    Ok(_) => format!("Extracted audio to {}", dest.display()),
+                    Err(e) => format!("{e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                });
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_m = Arc::clone(&rt);
+        ui.on_media_extract_and_transcribe(move |s_str, e_str| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() {
+                app.set_media_status("Please choose a video or audio file first.".into());
+                return;
+            }
+            let cfg = b.settings.lock().clone();
+            let engine = match b.ensure_engine_for_language(&cfg.active_language_code) {
+                Ok(e) => e,
+                Err(err) => {
+                    app.set_media_status(SharedString::from(format!("Install TinyASR pack first: {err}")));
+                    return;
+                }
+            };
+            let start = s_str.parse::<f32>().ok();
+            let end = e_str.parse::<f32>().ok();
+            let tmp_wav = b.data_dir.join("media_extract_tmp.wav");
+            let w_cb = w.clone();
+            let b_cb = Arc::clone(&b);
+            app.set_media_status("Extracting audio and transcribing locally via TinyASR...".into());
+            rt_m.spawn_blocking(move || {
+                let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                let target_audio = if matches!(ext.as_str(), "mp4" | "mkv" | "mov" | "webm" | "avi") {
+                    if let Err(e) = vaani_studio::media::extract_audio_from_video(&src, &tmp_wav, start, end) {
+                        let msg = format!("{e}");
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                        });
+                        return;
+                    }
+                    tmp_wav
+                } else {
+                    src
+                };
+
+                let mut lid = if cfg.auto_detect_language { b_cb.try_load_lid() } else { None };
+                let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                match transcribe_audio_file_job(&target_audio, &engine, lid.as_mut(), &cfg.active_language_code, cfg.auto_detect_language, &cancel, |_| {}) {
+                    Ok(res) => {
+                        let text = res.transcript_text.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() {
+                                app.set_editor_title(res.file_name.into());
+                                app.set_editor_text(text.into());
+                                app.set_media_status("Transcription complete! Opened in Transcript Editor.".into());
+                                app.set_active_page(3);
+                            }
+                        });
+                    }
+                    Err(e) => {
+                        let msg = format!("Transcription failed: {e}");
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                        });
+                    }
+                }
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_c = Arc::clone(&rt);
+        ui.on_media_transcribe_cloud(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() {
+                app.set_media_status("Please choose an audio file first.".into());
+                return;
+            }
+            let cfg = b.settings.lock().clone();
+            let w_cb = w.clone();
+            app.set_media_status("Sending audio to configured Cloud/Custom STT API...".into());
+            rt_c.spawn(async move {
+                let res = vaani_studio::asr::cloud::transcribe_via_cloud_api(
+                    &src,
+                    &cfg.api_base_url,
+                    &cfg.api_key,
+                    &cfg.cloud_stt_model,
+                    Some(&cfg.active_language_code),
+                ).await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        match res {
+                            Ok(text) => {
+                                app.set_editor_title("Cloud API Transcript".into());
+                                app.set_editor_text(text.into());
+                                app.set_media_status("Cloud STT complete! Opened in Transcript Editor.".into());
+                                app.set_active_page(3);
+                            }
+                            Err(e) => app.set_media_status(SharedString::from(format!("Cloud STT error: {e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.4.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

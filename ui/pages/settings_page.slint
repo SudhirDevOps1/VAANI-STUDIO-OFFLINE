@@ -1,77 +1,164 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
 import { Theme } from "../themes/tokens.slint";
 
 export component SettingsPage inherits Rectangle {
     in property <bool> start-with-windows: false;
     in property <bool> minimize-to-tray: true;
     in property <bool> enable-paragraphing: true;
+    in property <bool> check-updates-on-startup: true;
     in property <string> data-directory: "";
+    in property <string> update-status-text: "Version 0.4.0";
+
+    in-out property <string> api-base-url: "";
+    in-out property <string> api-key: "";
+    in-out property <string> cloud-stt-model: "whisper-1";
+    in-out property <string> cloud-tts-model: "tts-1";
+    in-out property <string> cloud-tts-voice: "alloy";
+    in property <string> settings-notice: "";
+
     callback toggle-start-with-windows();
     callback toggle-minimize-to-tray();
     callback toggle-paragraphing();
+    callback check-updates-now();
+    callback save-api-settings(string, string, string, string, string);
     callback clear-all-history();
 
     background: transparent;
 
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
 
-        Rectangle {
-            vertical-stretch: 1;
-            border-radius: Theme.radius-lg;
-            background: Theme.bg-card;
-            border-width: 1px;
-            border-color: Theme.border-subtle;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
 
-            VerticalLayout {
-                padding: 20px;
-                spacing: 16px;
-                alignment: start;
+            // Core App & Update Settings
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
 
-                Text { text: "Application & Privacy Settings"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
-                Text { text: "All transcripts, audio metadata, and TinyASR weights stay strictly on your local Windows machine. No cloud APIs, no telemetry, no account required."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
-
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text { text: "Launch Vaani Studio on Windows startup (HKCU Run)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
-                    Rectangle {
-                        height: 30px; border-radius: 7px;
-                        background: root.start-with-windows ? Theme.accent-blue : Theme.bg-pill;
-                        sw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-start-with-windows(); } }
-                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.start-with-windows ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
-                    }
-                }
-
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text { text: "Minimize to Windows System Tray on close"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
-                    Rectangle {
-                        height: 30px; border-radius: 7px;
-                        background: root.minimize-to-tray ? Theme.accent-blue : Theme.bg-pill;
-                        tr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-minimize-to-tray(); } }
-                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.minimize-to-tray ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
-                    }
-                }
-
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text { text: "Automatic Paragraph Formatting via TinyPar (when installed)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
-                    Rectangle {
-                        height: 30px; border-radius: 7px;
-                        background: root.enable-paragraphing ? Theme.accent-blue : Theme.bg-pill;
-                        pg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-paragraphing(); } }
-                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.enable-paragraphing ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
-                    }
-                }
-
-                Text { text: "Local Storage Directory: " + root.data-directory; color: Theme.text-muted; font-size: 11.5px; }
-
-                HorizontalLayout {
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
                     alignment: start;
-                    Rectangle {
-                        height: 34px; border-radius: 8px; background: Theme.accent-danger-bg; border-width: 1px; border-color: Theme.accent-danger;
-                        cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-all-history(); } }
-                        HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Delete All Local Transcription History"; color: #FCA5A5; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+
+                    Text { text: "Application, Updates & Privacy Settings"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
+                    Text { text: "Vaani Studio runs 100% offline by default. Optional cloud API endpoints are only contacted when you explicitly choose Cloud API mode."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Launch Vaani Studio on Windows startup (HKCU Run)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                        Rectangle {
+                            height: 30px; border-radius: 7px; background: root.start-with-windows ? Theme.accent-blue : Theme.bg-pill;
+                            sw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-start-with-windows(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.start-with-windows ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Minimize to Windows System Tray on close"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                        Rectangle {
+                            height: 30px; border-radius: 7px; background: root.minimize-to-tray ? Theme.accent-blue : Theme.bg-pill;
+                            tr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-minimize-to-tray(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.minimize-to-tray ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Automatic Paragraph Formatting via TinyPar (when installed)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                        Rectangle {
+                            height: 30px; border-radius: 7px; background: root.enable-paragraphing ? Theme.accent-blue : Theme.bg-pill;
+                            pg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-paragraphing(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.enable-paragraphing ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "App Updates: " + root.update-status-text; color: Theme.accent-cyan; font-size: 12.5px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle {
+                            height: 32px; border-radius: 8px; background: Theme.accent-blue;
+                            up-ta := TouchArea { mouse-cursor: pointer; clicked => { root.check-updates-now(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Check for Updates"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
+                    Text { text: "Local Storage Directory: " + root.data-directory; color: Theme.text-muted; font-size: 11.5px; }
+                }
+            }
+
+            // Optional Cloud / Custom OpenAI-Compatible STT & TTS API Settings
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    alignment: start;
+
+                    Text { text: "Optional Cloud / Local-Server API (OpenAI-Compatible STT & TTS)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                    Text { text: "Works with OpenAI, Groq, or self-hosted Kokoro-FastAPI / whisper.cpp servers. Stored locally in SQLite."; color: Theme.text-secondary; font-size: 11.5px; }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 2; spacing: 4px;
+                            Text { text: "API Base URL"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.api-base-url; placeholder-text: "https://api.openai.com/v1"; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 2; spacing: 4px;
+                            Text { text: "API Key (optional for local servers)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.api-key; placeholder-text: "sk-..."; input-type: password; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "STT Model"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.cloud-stt-model; placeholder-text: "whisper-1"; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "TTS Model"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.cloud-tts-model; placeholder-text: "tts-1"; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "TTS Voice"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.cloud-tts-voice; placeholder-text: "alloy"; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        Rectangle {
+                            height: 34px; border-radius: 8px; background: Theme.accent-blue;
+                            sv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.save-api-settings(root.api-base-url, root.api-key, root.cloud-stt-model, root.cloud-tts-model, root.cloud-tts-voice); } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Save API Settings"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                        }
+
+                        if root.settings-notice != "" : Text { text: root.settings-notice; color: Theme.accent-emerald; font-size: 12px; vertical-alignment: center; }
+
+                        Rectangle {
+                            height: 34px; border-radius: 8px; background: Theme.accent-danger-bg; border-width: 1px; border-color: Theme.accent-danger;
+                            cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-all-history(); } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Delete All Local History"; color: #FCA5A5; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
                     }
                 }
             }

@@ -1,0 +1,164 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { Theme } from "../themes/tokens.slint";
+
+export component MediaToolsPage inherits Rectangle {
+    in property <string> selected-media-path: "";
+    in-out property <string> clip-start-secs: "0";
+    in-out property <string> clip-end-secs: "30";
+    in-out property <bool> normalize-audio: true;
+    in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
+    in property <bool> ffmpeg-available: false;
+
+    callback pick-media-file();
+    callback extract-video-audio(string, string);
+    callback cut-audio-clip(string, string, bool);
+    callback extract-and-transcribe(string, string);
+    callback transcribe-via-cloud-api();
+
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+
+            // Header Card
+            Rectangle {
+                height: 70px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px;
+                    alignment: space-between;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: "Media Studio — Video-to-Audio Extractor & Audio Clip Cutter"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                        Text { text: root.media-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
+                    }
+
+                    Rectangle {
+                        height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px; background: Theme.accent-blue;
+                        pk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-media-file(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px; spacing: 6px;
+                            Image { source: @image-url("../icons/folder.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                            Text { text: "Choose Video / Audio"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Active File + Trim Range Card
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 14px;
+
+                    Text {
+                        text: root.selected-media-path != "" ? ("Selected File: " + root.selected-media-path) : "No file selected yet — click 'Choose Video / Audio' above.";
+                        color: root.selected-media-path != "" ? Theme.text-primary : Theme.text-muted;
+                        font-size: 13px; font-weight: 600; wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Clip Start (seconds)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.clip-start-secs; placeholder-text: "0"; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Clip End (seconds, 0 = full)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.clip-end-secs; placeholder-text: "30"; }
+                        }
+
+                        VerticalLayout {
+                            spacing: 4px;
+                            Text { text: "Audio Normalization"; color: Theme.text-secondary; font-size: 11.5px; }
+                            Rectangle {
+                                height: 34px; border-radius: 8px;
+                                background: root.normalize-audio ? Theme.accent-emerald.transparentize(0.82) : Theme.bg-pill;
+                                border-width: 1px; border-color: root.normalize-audio ? Theme.accent-emerald : Theme.border-subtle;
+                                nm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.normalize-audio = !root.normalize-audio; } }
+                                HorizontalLayout {
+                                    padding-left: 12px; padding-right: 12px;
+                                    Text { text: root.normalize-audio ? "Normalize: ON" : "Normalize: OFF"; color: root.normalize-audio ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Action Buttons Row
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.accent-blue;
+                            ct-ta := TouchArea { mouse-cursor: pointer; clicked => { root.cut-audio-clip(root.clip-start-secs, root.clip-end-secs, root.normalize-audio); } }
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px; spacing: 6px;
+                                Image { source: @image-url("../icons/scissors.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                Text { text: "Cut Audio Clip (Offline WAV)"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
+                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.extract-video-audio(root.clip-start-secs, root.clip-end-secs); } }
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px; spacing: 6px;
+                                Image { source: @image-url("../icons/film.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                Text { text: "Extract Video → Audio"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-cyan;
+                            tr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.extract-and-transcribe(root.clip-start-secs, root.clip-end-secs); } }
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px; spacing: 6px;
+                                Image { source: @image-url("../icons/mic.svg"); colorize: Theme.accent-cyan; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                Text { text: "Extract & Transcribe (TinyASR)"; color: Theme.accent-cyan; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-purple;
+                            cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-cloud-api(); } }
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px; spacing: 6px;
+                                Image { source: @image-url("../icons/cloud.svg"); colorize: #E9D5FF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                Text { text: "Transcribe via Cloud API"; color: #E9D5FF; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Audio Clip Cutter works 100% offline with zero dependencies. Video extraction (MP4/MKV/MOV) uses FFmpeg: " + (root.ffmpeg-available ? "Detected in PATH ✓" : "Not found — install via `winget install Gyan.FFmpeg`.");
+                        color: Theme.text-muted; font-size: 11.5px; wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

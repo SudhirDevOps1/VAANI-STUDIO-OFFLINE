@@ -16,3 +16,7 @@ pub mod performance;
 pub mod settings;
 pub mod transcription;
 pub mod windows;
+
+pub mod media;
+pub mod tts;
+pub mod updater;
