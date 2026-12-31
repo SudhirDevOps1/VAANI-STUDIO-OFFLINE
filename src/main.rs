@@ -1874,7 +1874,38 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.11.0 UI started");
+    {
+        let w = ui.as_weak();
+        let rt_vi = Arc::clone(&rt);
+        ui.on_install_vosk_engine(move || {
+            if let Some(app) = w.upgrade() {
+                app.set_stt_notice("Installing Vosk engine via Python pip (please wait ~15–30s)...".into());
+                app.set_media_status("Installing Vosk engine via Python pip (please wait ~15–30s)...".into());
+            }
+            let w_cb = w.clone();
+            rt_vi.spawn_blocking(move || {
+                let res = vaani_studio::asr::vosk_runner::install_vosk_via_pip();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        match res {
+                            Ok(msg) => {
+                                app.set_vosk_engine_installed(true);
+                                app.set_stt_notice(msg.clone().into());
+                                app.set_media_status(msg.into());
+                            }
+                            Err(e) => {
+                                let em = format!("{e}");
+                                app.set_stt_notice(em.clone().into());
+                                app.set_media_status(em.into());
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.12.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -1981,7 +2012,10 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
 
     ui.set_model_ready(backend.active_engine.lock().is_some());
     ui.set_piper_engine_installed(vaani_studio::tts::find_piper_executable(&backend.data_dir).is_some());
+    let hw = vaani_studio::hardware::HardwareSpec::detect();
+    ui.set_hardware_summary(hw.summary_banner().into());
     ui.set_whisper_engine_installed(vaani_studio::asr::whisper_cpp::is_whisper_cli_available(&backend.data_dir));
+    ui.set_vosk_engine_installed(vaani_studio::asr::vosk_runner::is_vosk_available());
     if let Some(pv) = official_model_catalog().iter().find(|m| m.kind == ModelKind::PiperTts && backend.model_manager.is_installed(m.id)) {
         ui.set_active_piper_voice(pv.display_name.into());
     }
@@ -2019,6 +2053,8 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
                 filename: m.local_filename.into(),
                 spec_line: m.spec_summary().into(),
                 category: m.kind.category_tag().into(),
+                compat_label: hw.evaluate_model(m.id).label().into(),
+                compat_level: hw.evaluate_model(m.id).code(),
                 installed,
                 active: installed && m.id == active_pack,
                 downloading: false,

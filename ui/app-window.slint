@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.11.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.12.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -86,6 +86,8 @@ export component AppWindow inherits Window {
     in property <string> selected-media-path: "";
     in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
     in property <bool> whisper-engine-installed: false;
+    in property <bool> vosk-engine-installed: false;
+    in property <string> hardware-summary: "Detecting PC hardware...";
 
     // Cloud API Settings State
     in-out property <string> api-base-url: "";
@@ -164,6 +166,7 @@ export component AppWindow inherits Window {
     callback tts-install-piper();
     callback media-transcribe-whisper();
     callback media-install-whisper();
+    callback install-vosk-engine();
     callback media-transcribe-vosk();
     callback media-pick-file();
     callback media-extract-video(string, string);
@@ -258,12 +261,14 @@ export component AppWindow inherits Window {
                     selected-whisper-model <=> root.selected-whisper-model;
                     selected-vosk-model <=> root.selected-vosk-model;
                     whisper-engine-installed: root.whisper-engine-installed;
+                    vosk-engine-installed: root.vosk-engine-installed;
                     stt-notice: root.stt-notice;
                     browse-files => { root.browse-audio-files(); }
                     cancel-batch => { root.cancel-batch(); }
                     open-job-in-editor(id) => { root.open-job-in-editor(id); }
                     export-job(id, fmt) => { root.export-job(id, fmt); }
                     install-whisper-engine => { root.media-install-whisper(); }
+                    install-vosk-engine => { root.install-vosk-engine(); }
                     open-model-manager => { root.active-page = 5; }
                 }
 
@@ -294,6 +299,7 @@ export component AppWindow inherits Window {
                     models: root.model-entries;
                     storage-usage-label: root.storage-usage-label;
                     model-notice: root.model-notice;
+                    hardware-summary: root.hardware-summary;
                     download-model(id) => { root.model-download(id); }
                     activate-model(id) => { root.model-activate(id); }
                     verify-model(id) => { root.model-verify(id); }
@@ -385,6 +391,7 @@ export component AppWindow inherits Window {
                     media-status: root.media-status;
                     ffmpeg-available: root.ffmpeg-available;
                     whisper-engine-installed: root.whisper-engine-installed;
+                    vosk-engine-installed: root.vosk-engine-installed;
                     pick-media-file => { root.media-pick-file(); }
                     extract-video-audio(s, e) => { root.media-extract-video(s, e); }
                     cut-audio-clip(s, e, n) => { root.media-cut-clip(s, e, n); }
@@ -394,6 +401,7 @@ export component AppWindow inherits Window {
                     transcribe-via-whisper => { root.media-transcribe-whisper(); }
                     install-whisper-engine => { root.media-install-whisper(); }
                     transcribe-via-vosk => { root.media-transcribe-vosk(); }
+                    install-vosk-engine => { root.install-vosk-engine(); }
                 }
             }
         }

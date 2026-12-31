@@ -1,6 +1,6 @@
 ; Vaani Studio — Windows 10/11 Native Installer (Inno Setup 6)
 #define MyAppName "Vaani Studio"
-#define MyAppVersion "0.11.0"
+#define MyAppVersion "0.12.0"
 #define MyAppPublisher "Vaani Studio"
 #define MyAppExeName "vaani-studio.exe"
 

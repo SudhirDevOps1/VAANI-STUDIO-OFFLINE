@@ -34,6 +34,9 @@ jobs:
       - name: Run automated test suite
         run: cargo test --all-targets
 
+      - name: Live Windows Model & Engine Smoke Tests (19 URLs + Piper Hindi + Whisper.cpp)
+        run: python scripts/ci_smoke_test_models.py
+
       - name: Build release executable (x86_64-pc-windows-msvc)
         run: cargo build --release --target x86_64-pc-windows-msvc
 

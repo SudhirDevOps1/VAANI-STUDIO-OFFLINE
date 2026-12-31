@@ -81,3 +81,29 @@ fn test_studio_vocal_mastering_and_model_specs() {
         assert!(spec.contains("By:"));
     }
 }
+
+
+#[test]
+fn test_hardware_profile_and_model_compatibility() {
+    use vaani_studio::hardware::{CompatibilityStatus, HardwareProfile, HardwareSpec, classify_profile};
+
+    assert_eq!(classify_profile(4096, false), HardwareProfile::UltraLowEnd);
+    assert_eq!(classify_profile(8192, false), HardwareProfile::LowEnd);
+    assert_eq!(classify_profile(16384, false), HardwareProfile::MidRange);
+    assert_eq!(classify_profile(32768, false), HardwareProfile::HighEnd);
+    assert_eq!(classify_profile(16384, true), HardwareProfile::GpuWorkstation);
+
+    let i5_8gb = HardwareSpec {
+        cpu_brand: "Intel(R) Core(TM) i5-6300U".to_string(),
+        logical_cores: 4,
+        total_ram_mb: 8192,
+        available_ram_mb: 4200,
+        gpu_name: "Intel(R) HD Graphics 520".to_string(),
+        has_nvidia_gpu: false,
+        os_name: "Windows 11".to_string(),
+        profile: HardwareProfile::LowEnd,
+    };
+    assert_eq!(i5_8gb.evaluate_model("hi-mr-ur"), CompatibilityStatus::Compatible);
+    assert_eq!(i5_8gb.evaluate_model("piper-hi-priyamvada"), CompatibilityStatus::Compatible);
+    assert_eq!(i5_8gb.evaluate_model("whisper-large-v3-turbo-q5"), CompatibilityStatus::CompatibleWithLimitations);
+}

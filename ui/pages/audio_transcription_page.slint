@@ -12,6 +12,7 @@ export component AudioTranscriptionPage inherits Rectangle {
     // Manual Vosk model picker: 0=Hindi Small, 1=Indian English Small
     in-out property <int> selected-vosk-model: 0;
     in property <bool> whisper-engine-installed: false;
+    in property <bool> vosk-engine-installed: false;
     in property <string> stt-notice: "";
 
     callback browse-files();
@@ -19,6 +20,7 @@ export component AudioTranscriptionPage inherits Rectangle {
     callback open-job-in-editor(string);
     callback export-job(string, string);
     callback install-whisper-engine();
+    callback install-vosk-engine();
     callback open-model-manager();
 
     background: transparent;
@@ -125,7 +127,12 @@ export component AudioTranscriptionPage inherits Rectangle {
                         vm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-vosk-model = vm.id; } }
                         HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: vm.label; color: #FFFFFF; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
                     }
-                    Text { text: "Requires `pip install vosk` once • Download model in Model Manager"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                    if !root.vosk-engine-installed : Rectangle {
+                        height: 28px; border-radius: 7px; background: Theme.accent-amber.transparentize(0.8); border-width: 1px; border-color: Theme.accent-amber;
+                        iv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-vosk-engine(); } }
+                        HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Install Vosk Engine (1-Click)"; color: Theme.accent-amber; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                    }
+                    if root.vosk-engine-installed : Text { text: "Vosk Engine Ready ✓"; color: Theme.accent-emerald; font-size: 11px; font-weight: 700; vertical-alignment: center; }
                 }
 
                 if root.stt-notice != "" : Text { text: root.stt-notice; color: Theme.accent-cyan; font-size: 11.5px; wrap: word-wrap; }

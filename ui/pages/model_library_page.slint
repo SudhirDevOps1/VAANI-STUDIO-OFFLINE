@@ -5,6 +5,7 @@ export component ModelLibraryPage inherits Rectangle {
     in property <[ModelEntry]> models: [];
     in property <string> storage-usage-label: "0 MiB used";
     in property <string> model-notice: "";
+    in property <string> hardware-summary: "Detecting PC hardware...";
     in-out property <string> active-filter: "all";
 
     callback download-model(string);
@@ -23,7 +24,7 @@ export component ModelLibraryPage inherits Rectangle {
 
         // Top Header + 1-Click Recommended Starter Pack
         Rectangle {
-            height: 82px;
+            height: 96px;
             border-radius: Theme.radius-lg;
             background: Theme.bg-card;
             border-width: 1px;
@@ -40,7 +41,8 @@ export component ModelLibraryPage inherits Rectangle {
                     spacing: 4px;
                     Text { text: "Model Library — TinyASR, Whisper.cpp (incl. Large-v3-Turbo), Piper TTS & Vosk"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
                     Text { text: root.model-notice != "" ? root.model-notice : "Every model card lists exact RAM, GPU requirement (CPU Only vs GPU), and Creator/License."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
-                    Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; }
+                    Text { text: root.hardware-summary; color: Theme.accent-emerald; font-size: 11px; font-weight: 600; overflow: elide; }
+                    Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 10.5px; font-weight: 600; }
                 }
 
                 HorizontalLayout {
@@ -158,6 +160,19 @@ export component ModelLibraryPage inherits Rectangle {
                                     Text { text: m.name; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; overflow: elide; }
                                     Text { text: m.size-label; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
                                     if m.required-core : Text { text: "REQUIRED CORE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                    Rectangle {
+                                        height: 18px; border-radius: 4px;
+                                        background: m.compat-level == 2 ? Theme.accent-emerald.transparentize(0.82)
+                                            : (m.compat-level == 1 ? Theme.accent-amber.transparentize(0.82) : Theme.accent-danger-bg);
+                                        HorizontalLayout {
+                                            padding-left: 6px; padding-right: 6px;
+                                            Text {
+                                                text: m.compat-label;
+                                                color: m.compat-level == 2 ? Theme.accent-emerald : (m.compat-level == 1 ? Theme.accent-amber : #FCA5A5);
+                                                font-size: 9.5px; font-weight: 700; vertical-alignment: center;
+                                            }
+                                        }
+                                    }
                                 }
                                 Text { text: m.languages; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                                 Text { text: m.spec-line; color: Theme.accent-emerald; font-size: 10.5px; font-weight: 600; overflow: elide; }

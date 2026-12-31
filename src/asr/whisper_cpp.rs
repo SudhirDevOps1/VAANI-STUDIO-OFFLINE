@@ -9,7 +9,10 @@ use std::os::windows::process::CommandExt;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-const WHISPER_RELEASES_API: &str = "https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest";
+const WHISPER_RELEASES_LIST_API: &str =
+    "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=10";
+const WHISPER_VERIFIED_FALLBACK_URL: &str =
+    "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip";
 
 fn hide_window(cmd: &mut Command) -> &mut Command {
     #[cfg(target_os = "windows")]
@@ -19,12 +22,13 @@ fn hide_window(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
-/// Find `whisper-cli.exe` either in managed `engines/whisper/` or system PATH.
+/// Find `whisper-cli.exe` either in managed `engines/whisper/` (including nested Release/) or system PATH.
 pub fn find_whisper_executable(data_dir: &Path) -> Option<PathBuf> {
     let dir = data_dir.join("engines").join("whisper");
     for candidate in [
         dir.join("whisper-cli.exe"),
         dir.join("Release").join("whisper-cli.exe"),
+        dir.join("bin").join("whisper-cli.exe"),
         dir.join("main.exe"),
         dir.join("whisper-cli"),
     ] {
@@ -45,6 +49,7 @@ pub fn is_whisper_cli_available(data_dir: &Path) -> bool {
 }
 
 /// 1-Click download & extract official Windows `whisper-bin-x64.zip` from `ggml-org/whisper.cpp`.
+/// Scans the latest 10 releases (skipping source-only tags like v1.9.6) and falls back to verified `b5907`.
 pub async fn install_whisper_windows_engine<F>(data_dir: &Path, mut on_progress: F) -> anyhow::Result<PathBuf>
 where
     F: FnMut(f32),
@@ -53,31 +58,27 @@ where
     std::fs::create_dir_all(&engines_dir)?;
 
     let client = reqwest::Client::builder()
-        .user_agent("VaaniStudio/0.9.0")
+        .user_agent("VaaniStudio/0.12.0")
         .timeout(std::time::Duration::from_secs(180))
         .build()?;
 
-    let release: serde_json::Value = client
-        .get(WHISPER_RELEASES_API)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-
-    let download_url = release["assets"]
-        .as_array()
-        .and_then(|arr| {
-            arr.iter().find_map(|a| {
-                let name = a["name"].as_str()?;
-                if name.eq_ignore_ascii_case("whisper-bin-x64.zip") {
-                    a["browser_download_url"].as_str().map(String::from)
-                } else {
-                    None
+    let mut download_url = WHISPER_VERIFIED_FALLBACK_URL.to_string();
+    if let Ok(resp) = client.get(WHISPER_RELEASES_LIST_API).send().await {
+        if let Ok(releases) = resp.json::<Vec<serde_json::Value>>().await {
+            'outer: for rel in releases {
+                if let Some(assets) = rel["assets"].as_array() {
+                    for a in assets {
+                        if let (Some(name), Some(url)) = (a["name"].as_str(), a["browser_download_url"].as_str()) {
+                            if name.eq_ignore_ascii_case("whisper-bin-x64.zip") {
+                                download_url = url.to_string();
+                                break 'outer;
+                            }
+                        }
+                    }
                 }
-            })
-        })
-        .ok_or_else(|| anyhow::anyhow!("Could not find whisper-bin-x64.zip in latest whisper.cpp release"))?;
+            }
+        }
+    }
 
     let zip_path = engines_dir.join("whisper-bin-x64.zip");
     let resp = client.get(&download_url).send().await?.error_for_status()?;
@@ -118,10 +119,9 @@ pub fn transcribe_with_whisper_cpp(
         anyhow::bail!("Whisper.cpp model not installed. Download a Whisper.cpp pack in Model Manager.");
     }
     let bin = find_whisper_executable(data_dir).ok_or_else(|| {
-        anyhow::anyhow!("Whisper.cpp engine not installed yet. Click 'Install Whisper.cpp Engine' in Media Studio!")
+        anyhow::anyhow!("Whisper.cpp engine not installed yet. Click 'Install Whisper.cpp Engine' first!")
     })?;
 
-    // Decode any audio format into 16kHz mono WAV so whisper-cli always works cleanly
     let tmp_wav = data_dir.join("whisper_input_16k.wav");
     let decoded = crate::audio::decode_audio_file(audio_path)?;
     let spec = hound::WavSpec {

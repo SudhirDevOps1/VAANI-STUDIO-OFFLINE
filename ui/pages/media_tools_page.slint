@@ -11,6 +11,7 @@ export component MediaToolsPage inherits Rectangle {
     in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
     in property <bool> ffmpeg-available: false;
     in property <bool> whisper-engine-installed: false;
+    in property <bool> vosk-engine-installed: false;
 
     callback pick-media-file();
     callback extract-video-audio(string, string);
@@ -21,6 +22,7 @@ export component MediaToolsPage inherits Rectangle {
     callback transcribe-via-whisper();
     callback install-whisper-engine();
     callback transcribe-via-vosk();
+    callback install-vosk-engine();
 
     background: transparent;
 
@@ -203,6 +205,12 @@ export component MediaToolsPage inherits Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-amber;
                             vs-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-vosk(); } }
                             HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Vosk Hindi (Offline)"; color: Theme.accent-amber; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+
+                        if !root.vosk-engine-installed : Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.accent-amber.transparentize(0.82); border-width: 1px; border-color: Theme.accent-amber;
+                            ivm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-vosk-engine(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Vosk Engine"; color: Theme.accent-amber; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
                         }
 
                         Rectangle {
