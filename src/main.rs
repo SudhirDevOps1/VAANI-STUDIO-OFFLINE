@@ -134,108 +134,6 @@ fn main() -> anyhow::Result<()> {
                 return;
             }
 
-            let (stt_engine_id, whisper_sel, vosk_sel) = w
-                .upgrade()
-                .map(|app| (app.get_stt_engine(), app.get_selected_whisper_model(), app.get_selected_vosk_model()))
-                .unwrap_or((0, 0, 0));
-
-            // If user manually selected Whisper.cpp (1) or Vosk (2) in Audio Transcription Studio:
-            if stt_engine_id == 1 || stt_engine_id == 2 {
-                let first_path = paths[0].clone();
-                let data_dir = b.data_dir.clone();
-                let lang = b.settings.lock().active_language_code.clone();
-                let b_alt = Arc::clone(&b);
-                let w_alt = w.clone();
-
-                if stt_engine_id == 1 {
-                    let chosen_id = match whisper_sel {
-                        1 => Some("whisper-tiny"),
-                        2 => Some("whisper-base"),
-                        3 => Some("whisper-small"),
-                        4 => Some("whisper-large-v3-turbo-q5"),
-                        5 => Some("whisper-medium"),
-                        _ => None,
-                    };
-                    let model_path = chosen_id
-                        .and_then(|id| find_catalog_item(id).map(|item| b.model_manager.local_path(item)))
-                        .filter(|p| p.exists())
-                        .or_else(|| {
-                            if chosen_id.is_none() {
-                                b.model_manager.first_installed_by_kind(ModelKind::WhisperCpp)
-                            } else {
-                                None
-                            }
-                        });
-                    let Some(mp) = model_path else {
-                        if let Some(app) = w.upgrade() {
-                            app.set_stt_notice("Selected Whisper.cpp model is not downloaded yet. Click 'Download Models →' (Whisper.cpp tab) first!".into());
-                        }
-                        return;
-                    };
-                    if let Some(app) = w.upgrade() {
-                        app.set_stt_notice("Transcribing offline via Whisper.cpp (converting to 16kHz WAV)...".into());
-                        app.set_is_batch_processing(true);
-                    }
-                    rt_bg.spawn_blocking(move || {
-                        let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&data_dir, &mp, &first_path, &lang);
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_alt.upgrade() {
-                                app.set_is_batch_processing(false);
-                                match res {
-                                    Ok(text) => {
-                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Whisper.cpp Transcript".into());
-                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
-                                        app.set_editor_title(title.into());
-                                        app.set_editor_text(text.into());
-                                        app.set_stt_notice("Whisper.cpp transcription complete! Opened in Transcript Editor.".into());
-                                        app.set_active_page(3);
-                                        refresh_all_ui(&app, &b_alt);
-                                    }
-                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
-                                }
-                            }
-                        });
-                    });
-                } else {
-                    let vosk_id = if vosk_sel == 1 { "vosk-en-in-small" } else { "vosk-hi-small" };
-                    let model_dir = find_catalog_item(vosk_id)
-                        .map(|item| b.model_manager.local_path(item))
-                        .filter(|p| p.is_dir())
-                        .or_else(|| b.model_manager.first_installed_by_kind(ModelKind::Vosk));
-                    let Some(md) = model_dir else {
-                        if let Some(app) = w.upgrade() {
-                            app.set_stt_notice("Selected Vosk model is not downloaded yet. Click 'Download Models →' (Vosk tab) first!".into());
-                        }
-                        return;
-                    };
-                    if let Some(app) = w.upgrade() {
-                        app.set_stt_notice("Transcribing offline via Vosk Kaldi...".into());
-                        app.set_is_batch_processing(true);
-                    }
-                    rt_bg.spawn_blocking(move || {
-                        let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&data_dir, &md, &first_path);
-                        let _ = slint::invoke_from_event_loop(move || {
-                            if let Some(app) = w_alt.upgrade() {
-                                app.set_is_batch_processing(false);
-                                match res {
-                                    Ok(text) => {
-                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Vosk Transcript".into());
-                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
-                                        app.set_editor_title(title.into());
-                                        app.set_editor_text(text.into());
-                                        app.set_stt_notice("Vosk transcription complete! Opened in Transcript Editor.".into());
-                                        app.set_active_page(3);
-                                        refresh_all_ui(&app, &b_alt);
-                                    }
-                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
-                                }
-                            }
-                        });
-                    });
-                }
-                return;
-            }
-
             let cfg = b.settings.lock().clone();
             let engine = match b.ensure_engine_for_language(&cfg.active_language_code) {
                 Ok(e) => e,
@@ -419,6 +317,108 @@ fn main() -> anyhow::Result<()> {
                 .pick_files();
             let Some(paths) = files else { return; };
             if paths.is_empty() {
+                return;
+            }
+
+            let (stt_engine_id, whisper_sel, vosk_sel) = w
+                .upgrade()
+                .map(|app| (app.get_stt_engine(), app.get_selected_whisper_model(), app.get_selected_vosk_model()))
+                .unwrap_or((0, 0, 0));
+
+            // If user manually selected Whisper.cpp (1) or Vosk (2) in Audio Transcription Studio:
+            if stt_engine_id == 1 || stt_engine_id == 2 {
+                let first_path = paths[0].clone();
+                let data_dir = b.data_dir.clone();
+                let lang = b.settings.lock().active_language_code.clone();
+                let b_alt = Arc::clone(&b);
+                let w_alt = w.clone();
+
+                if stt_engine_id == 1 {
+                    let chosen_id = match whisper_sel {
+                        1 => Some("whisper-tiny"),
+                        2 => Some("whisper-base"),
+                        3 => Some("whisper-small"),
+                        4 => Some("whisper-large-v3-turbo-q5"),
+                        5 => Some("whisper-medium"),
+                        _ => None,
+                    };
+                    let model_path = chosen_id
+                        .and_then(|id| find_catalog_item(id).map(|item| b.model_manager.local_path(item)))
+                        .filter(|p| p.exists())
+                        .or_else(|| {
+                            if chosen_id.is_none() {
+                                b.model_manager.first_installed_by_kind(ModelKind::WhisperCpp)
+                            } else {
+                                None
+                            }
+                        });
+                    let Some(mp) = model_path else {
+                        if let Some(app) = w.upgrade() {
+                            app.set_stt_notice("Selected Whisper.cpp model is not downloaded yet. Click 'Download Models →' (Whisper.cpp tab) first!".into());
+                        }
+                        return;
+                    };
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_notice("Transcribing offline via Whisper.cpp (converting to 16kHz WAV)...".into());
+                        app.set_is_batch_processing(true);
+                    }
+                    rt_bg.spawn_blocking(move || {
+                        let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&data_dir, &mp, &first_path, &lang);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_alt.upgrade() {
+                                app.set_is_batch_processing(false);
+                                match res {
+                                    Ok(text) => {
+                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Whisper.cpp Transcript".into());
+                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
+                                        app.set_editor_title(title.into());
+                                        app.set_editor_text(text.into());
+                                        app.set_stt_notice("Whisper.cpp transcription complete! Opened in Transcript Editor.".into());
+                                        app.set_active_page(3);
+                                        refresh_all_ui(&app, &b_alt);
+                                    }
+                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                } else {
+                    let vosk_id = if vosk_sel == 1 { "vosk-en-in-small" } else { "vosk-hi-small" };
+                    let model_dir = find_catalog_item(vosk_id)
+                        .map(|item| b.model_manager.local_path(item))
+                        .filter(|p| p.is_dir())
+                        .or_else(|| b.model_manager.first_installed_by_kind(ModelKind::Vosk));
+                    let Some(md) = model_dir else {
+                        if let Some(app) = w.upgrade() {
+                            app.set_stt_notice("Selected Vosk model is not downloaded yet. Click 'Download Models →' (Vosk tab) first!".into());
+                        }
+                        return;
+                    };
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_notice("Transcribing offline via Vosk Kaldi...".into());
+                        app.set_is_batch_processing(true);
+                    }
+                    rt_bg.spawn_blocking(move || {
+                        let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&data_dir, &md, &first_path);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_alt.upgrade() {
+                                app.set_is_batch_processing(false);
+                                match res {
+                                    Ok(text) => {
+                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Vosk Transcript".into());
+                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
+                                        app.set_editor_title(title.into());
+                                        app.set_editor_text(text.into());
+                                        app.set_stt_notice("Vosk transcription complete! Opened in Transcript Editor.".into());
+                                        app.set_active_page(3);
+                                        refresh_all_ui(&app, &b_alt);
+                                    }
+                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                }
                 return;
             }
 
