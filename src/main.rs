@@ -1840,7 +1840,41 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.10.0 UI started");
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_import_local_model(move || {
+            let Some(files) = rfd::FileDialog::new()
+                .add_filter("Local AI Speech Models", &["bin", "gguf", "onnx", "json", "tzf", "tpar", "zip"])
+                .pick_files()
+            else {
+                return;
+            };
+            let models_dir = b.model_manager.models_dir().to_path_buf();
+            let mut imported = 0usize;
+            for src in files {
+                if let Some(fname) = src.file_name() {
+                    let dest = models_dir.join(fname);
+                    if src.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false) {
+                        if vaani_studio::models::manager::extract_zip(&src, &models_dir).is_ok() {
+                            imported += 1;
+                        }
+                    } else if std::fs::copy(&src, &dest).is_ok() {
+                        imported += 1;
+                    }
+                }
+            }
+            if let Some(app) = w.upgrade() {
+                app.set_model_notice(SharedString::from(format!(
+                    "Imported {imported} local model file(s) into {} — ready for offline use!",
+                    models_dir.display()
+                )));
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    info!("Vaani Studio v0.11.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

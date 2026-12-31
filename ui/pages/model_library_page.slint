@@ -12,6 +12,7 @@ export component ModelLibraryPage inherits Rectangle {
     callback verify-model(string);
     callback remove-model(string);
     callback quick-setup-models();
+    callback import-local-model();
     callback open-model-source(string);
 
     background: transparent;
@@ -42,7 +43,29 @@ export component ModelLibraryPage inherits Rectangle {
                     Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; }
                 }
 
-                Rectangle {
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 9px;
+                        background: imp-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                        border-width: 1px;
+                        border-color: Theme.border-accent;
+                        imp-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.import-local-model(); }
+                        }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            spacing: 6px;
+                            alignment: center;
+                            Image { source: @image-url("../icons/folder.svg"); colorize: Theme.accent-cyan; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                            Text { text: "Import Local Model"; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+
+                    Rectangle {
                     height: 36px;
                     y: (parent.height - self.height) / 2;
                     border-radius: 9px;
@@ -58,6 +81,7 @@ export component ModelLibraryPage inherits Rectangle {
                         Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
                         Text { text: "Quick Setup (VAD + Hindi + English)"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                     }
+                }
                 }
             }
         }

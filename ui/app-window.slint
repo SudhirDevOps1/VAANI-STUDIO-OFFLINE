@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.10.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.11.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -142,6 +142,7 @@ export component AppWindow inherits Window {
     callback model-verify(string);
     callback model-remove(string);
     callback quick-setup-models();
+    callback import-local-model();
     callback select-audio-device(string);
     callback refresh-audio-devices();
     callback set-worker-threads(int);
@@ -298,6 +299,7 @@ export component AppWindow inherits Window {
                     verify-model(id) => { root.model-verify(id); }
                     remove-model(id) => { root.model-remove(id); }
                     quick-setup-models => { root.quick-setup-models(); }
+                    import-local-model => { root.import-local-model(); }
                     open-model-source(u) => { root.open-external-url(u); }
                 }
 
