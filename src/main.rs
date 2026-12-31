@@ -653,8 +653,16 @@ fn main() -> anyhow::Result<()> {
                 }
                 Some(item) if item.kind == ModelKind::PiperTts => {
                     if let Some(app) = w.upgrade() {
+                        let p_idx = match item.id {
+                            "piper-hi-pratham" => 1,
+                            "piper-en-amy" => 2,
+                            "piper-en-ryan" => 3,
+                            _ => 0,
+                        };
+                        app.set_selected_piper_voice(p_idx);
                         app.set_active_piper_voice(item.display_name.into());
                         app.set_tts_engine(1);
+                        app.set_tts_status(SharedString::from(format!("Active Piper Voice: {} — ready to Speak Aloud!", item.display_name)));
                         app.set_active_page(11);
                     }
                     format!("Activated Piper voice '{}' in TTS Voice Studio!", item.display_name)
@@ -668,9 +676,18 @@ fn main() -> anyhow::Result<()> {
                 }
                 Some(item) if item.kind == ModelKind::IndicTts => {
                     if let Some(app) = w.upgrade() {
+                        let idx = match item.id {
+                            "mithi-tiny" => 1,
+                            "vachik-spanda-hindi-5m" => 2,
+                            "vachik-bhava-indic-82m" => 3,
+                            _ => 0,
+                        };
+                        app.set_selected_indic_model(idx);
+                        app.set_tts_engine(4);
+                        app.set_tts_status(SharedString::from(format!("Selected {} — click Speak Aloud or Save Offline WAV!", item.display_name)));
                         app.set_active_page(11);
                     }
-                    format!("Downloaded '{}' locally — ready in TTS Voice Studio!", item.display_name)
+                    format!("Activated '{}' in TTS Voice Studio (Mithi / Vachik tab)!", item.display_name)
                 }
                 Some(item) if item.kind == ModelKind::WhisperCpp => {
                     if let Some(app) = w.upgrade() {
@@ -1377,6 +1394,34 @@ fn main() -> anyhow::Result<()> {
                         });
                     });
                 }
+                4 => {
+                    // Indic Neural TTS (Mithi v1 Edge / Mithi Tiny / Vachik Spanda 5M / Vachik Bhava 82M)
+                    let models_dir = b_cb.model_manager.models_dir().to_path_buf();
+                    let data_dir = b_cb.data_dir.clone();
+                    let (ind_idx, mv_idx) = w_cb.upgrade().map(|a| (a.get_selected_indic_model(), a.get_selected_mithi_voice())).unwrap_or((0, 0));
+                    let model_id = vaani_studio::tts::INDIC_TTS_MODELS.get(ind_idx as usize).map(|(id, _)| *id).unwrap_or("mithi-v1-edge").to_string();
+                    let voice_nm = vaani_studio::tts::MITHI_VOICE_NAMES.get(mv_idx as usize).copied().unwrap_or("charvi").to_string();
+                    rt_tts.spawn_blocking(move || {
+                        let tmp = data_dir.join("indic_tts_speak_tmp.wav");
+                        let msg = match vaani_studio::tts::synthesize_indic_tts_wav(&models_dir, &model_id, &voice_nm, &txt, &tmp) {
+                            Ok(_) => {
+                                let play_target = if vocal_preset_id > 0 {
+                                    let mastered = data_dir.join("indic_tts_mastered_tmp.wav");
+                                    if vaani_studio::audio::master_audio_file_to_wav(&tmp, &mastered, vaani_studio::audio::VocalPreset::from_id(vocal_preset_id), true).is_ok() { mastered } else { tmp.clone() }
+                                } else { tmp.clone() };
+                                match vaani_studio::tts::play_audio_file_cancellable(&play_target, Arc::clone(&sf)) {
+                                    Ok(true) => format!("Finished speaking via {model_id} (100% Offline)!"),
+                                    Ok(false) => "Stopped playback.".to_string(),
+                                    Err(e) => format!("Playback error: {e}"),
+                                }
+                            }
+                            Err(e) => format!("{e}"),
+                        };
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_busy_active(false); app.set_tts_status(msg.into()); }
+                        });
+                    });
+                }
                 3 => {
                     let cfg = b_cb.settings.lock().clone();
                     let data_dir = b_cb.data_dir.clone();
@@ -1508,6 +1553,27 @@ fn main() -> anyhow::Result<()> {
                         };
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_cb.upgrade() { app.set_tts_status(msg.into()); }
+                        });
+                    });
+                }
+                4 => {
+                    let models_dir = b_cb.model_manager.models_dir().to_path_buf();
+                    let data_dir = b_cb.data_dir.clone();
+                    let (ind_idx, mv_idx) = w_cb.upgrade().map(|a| (a.get_selected_indic_model(), a.get_selected_mithi_voice())).unwrap_or((0, 0));
+                    let model_id = vaani_studio::tts::INDIC_TTS_MODELS.get(ind_idx as usize).map(|(id, _)| *id).unwrap_or("mithi-v1-edge").to_string();
+                    let voice_nm = vaani_studio::tts::MITHI_VOICE_NAMES.get(mv_idx as usize).copied().unwrap_or("charvi").to_string();
+                    rt_tts.spawn_blocking(move || {
+                        let raw_dest = if vocal_preset_id > 0 { data_dir.join("indic_raw_export.wav") } else { dest.clone() };
+                        let msg = match vaani_studio::tts::synthesize_indic_tts_wav(&models_dir, &model_id, &voice_nm, &txt, &raw_dest) {
+                            Ok(_) if vocal_preset_id > 0 => match vaani_studio::audio::master_audio_file_to_wav(&raw_dest, &dest, vaani_studio::audio::VocalPreset::from_id(vocal_preset_id), true) {
+                                Ok(_) => format!("Saved Studio-Mastered {model_id} WAV to {}", dest.display()),
+                                Err(e) => format!("Mastering error: {e}"),
+                            },
+                            Ok(_) => format!("Saved offline {model_id} WAV to {}", dest.display()),
+                            Err(e) => format!("{e}"),
+                        };
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_busy_active(false); app.set_tts_status(msg.into()); }
                         });
                     });
                 }
@@ -2317,7 +2383,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.16.0 UI started");
+    info!("Vaani Studio v0.17.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

@@ -116,10 +116,48 @@ pub fn translate_offline_indic_mini(
     }
     let out = child.wait_with_output()?;
     if !out.status.success() {
-        anyhow::bail!(
-            "indic-translate-mini error: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        );
+        let err_s = String::from_utf8_lossy(&out.stderr).to_string();
+        if err_s.contains("ModuleNotFoundError") {
+            // Auto-install required lightweight Python runtime deps once and retry seamlessly!
+            let req_txt = code_dir.join("requirements.txt");
+            let mut pip = Command::new(py);
+            hide_window(&mut pip);
+            pip.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
+            if req_txt.exists() {
+                let _ = pip.args(["-m", "pip", "install", "--user", "--quiet", "-r", req_txt.to_str().unwrap_or_default()]).output();
+            } else {
+                let _ = pip.args(["-m", "pip", "install", "--user", "--quiet", "sentencepiece", "onnxruntime", "numpy"]).output();
+            }
+            // Retry translation immediately
+            let mut retry_cmd = Command::new(py);
+            hide_window(&mut retry_cmd);
+            let mut rchild = retry_cmd
+                .env("PYTHONPATH", code_dir.to_string_lossy().to_string())
+                .env("PYTHONUTF8", "1")
+                .env("PYTHONIOENCODING", "utf-8")
+                .args([
+                    "-m", "itm.infer",
+                    "--model", model_dir.to_str().unwrap_or_default(),
+                    "--src", src_lang,
+                    "--tgt", tgt_lang,
+                ])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()?;
+            if let Some(mut stdin) = rchild.stdin.take() {
+                use std::io::Write;
+                stdin.write_all(text.as_bytes())?;
+                stdin.write_all(b"
+")?;
+            }
+            let rout = rchild.wait_with_output()?;
+            if rout.status.success() {
+                return Ok(String::from_utf8_lossy(&rout.stdout).trim().to_string());
+            }
+            anyhow::bail!("indic-translate-mini error after auto-install: {}", String::from_utf8_lossy(&rout.stderr).trim());
+        }
+        anyhow::bail!("indic-translate-mini error: {}", err_s.trim());
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }

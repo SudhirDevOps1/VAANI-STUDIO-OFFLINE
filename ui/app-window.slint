@@ -50,7 +50,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.16.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.17.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in-out property <string> active-language-code: "hi";
@@ -86,6 +86,8 @@ export component AppWindow inherits Window {
     in property <[string]> local-tts-voices: ["System Default Voice"];
     in-out property <int> selected-tts-voice: 0;
     in-out property <int> selected-piper-voice: 0;
+    in-out property <int> selected-indic-model: 0;
+    in-out property <int> selected-mithi-voice: 0;
     in-out property <int> selected-edge-voice: 0;
     in property <bool> piper-engine-installed: false;
     in property <bool> piper-installing: false;
@@ -424,6 +426,8 @@ export component AppWindow inherits Window {
                     local-voices: root.local-tts-voices;
                     selected-voice-index <=> root.selected-tts-voice;
                     selected-piper-voice <=> root.selected-piper-voice;
+                    selected-indic-model <=> root.selected-indic-model;
+                    selected-mithi-voice <=> root.selected-mithi-voice;
                     selected-edge-voice <=> root.selected-edge-voice;
                     piper-engine-installed: root.piper-engine-installed;
                     piper-installing: root.piper-installing;

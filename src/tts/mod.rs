@@ -554,3 +554,131 @@ pub async fn synthesize_cloud_api(req: &TtsRequest, output_file: &Path) -> anyho
     std::fs::write(output_file, &bytes)?;
     Ok(())
 }
+
+
+/// Indic Neural TTS model catalog IDs selectable in TTS Voice Studio Tab 4.
+pub const INDIC_TTS_MODELS: &[(&str, &str)] = &[
+    ("mithi-v1-edge", "Oomni Mithi v1 Edge (39 MB, 10 Voices)"),
+    ("mithi-tiny", "Oomni Mithi Tiny (9.9 MB, 2 Voices)"),
+    ("vachik-spanda-hindi-5m", "Vachik Spanda Hindi 5M (5.4 MB ONNX)"),
+    ("vachik-bhava-indic-82m", "Vachik Bhava Indic 82M (42 MB, 21 Voices)"),
+];
+
+pub const MITHI_VOICE_NAMES: &[&str] = &[
+    "charvi", "satvik", "ahana", "nakul", "vaidehi", "vasant",
+];
+
+fn find_python_tts() -> Option<&'static str> {
+    for py in ["python", "py", "python3"] {
+        let mut cmd = Command::new(py);
+        hide_window(&mut cmd);
+        if cmd.arg("--version").output().map(|o| o.status.success()).unwrap_or(false) {
+            return Some(py);
+        }
+    }
+    None
+}
+
+/// Synthesize offline Hindi WAV using downloaded Indic Neural TTS models (Mithi v1 Edge / Mithi Tiny / Vachik Spanda 5M / Vachik Bhava 82M).
+/// Automatically installs missing Python packages (`vachik` or Mithi deps) once if needed.
+pub fn synthesize_indic_tts_wav(
+    models_dir: &Path,
+    model_id: &str,
+    voice_name: &str,
+    text: &str,
+    output_wav: &Path,
+) -> anyhow::Result<()> {
+    if text.trim().is_empty() {
+        anyhow::bail!("Enter Hindi or English text to synthesize.");
+    }
+    let py = find_python_tts().ok_or_else(|| {
+        anyhow::anyhow!("Python 3 is required to run Mithi/Vachik ONNX models (install Python 3 or use Piper Neural which needs zero Python!).")
+    })?;
+
+    if model_id.starts_with("vachik-") {
+        let hf_repo = if model_id == "vachik-bhava-indic-82m" {
+            "viswamaicoe/vachik-bhava-indic-82M"
+        } else {
+            "viswamaicoe/vachik-spanda-hindi-5M"
+        };
+        let script = r#"
+import sys
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+import vachik
+tts = vachik.from_pretrained(sys.argv[1])
+audio = tts(sys.argv[2])
+vachik.save_wav(sys.argv[3], audio, tts.sample_rate)
+"#;
+        let run_once = |py_bin: &str| {
+            let mut cmd = Command::new(py_bin);
+            hide_window(&mut cmd);
+            cmd.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
+            cmd.args(["-c", script, hf_repo, text, output_wav.to_str().unwrap_or_default()]).output()
+        };
+        let out = run_once(py)?;
+        if !out.status.success() {
+            let err_s = String::from_utf8_lossy(&out.stderr);
+            if err_s.contains("ModuleNotFoundError") {
+                let pkg = if model_id == "vachik-bhava-indic-82m" { "vachik[bhava]" } else { "vachik" };
+                let mut pip = Command::new(py);
+                hide_window(&mut pip);
+                let _ = pip.args(["-m", "pip", "install", "--user", "--quiet", pkg]).output();
+                let out2 = run_once(py)?;
+                if out2.status.success() {
+                    return Ok(());
+                }
+                anyhow::bail!("Vachik TTS failed: {}", String::from_utf8_lossy(&out2.stderr).trim());
+            }
+            anyhow::bail!("Vachik TTS failed: {}", err_s.trim());
+        }
+        return Ok(());
+    }
+
+    // Mithi v1 Edge or Mithi Tiny (runs local `run.py` inside models/<folder>/)
+    let folder = if model_id == "mithi-tiny" { "mithi-tiny" } else { "mithi-v1-edge" };
+    let model_dir = models_dir.join(folder);
+    if !model_dir.is_dir() {
+        anyhow::bail!("Model '{folder}' is not downloaded yet. Click Download in Model Manager first!");
+    }
+    let run_py = model_dir.join("run.py");
+    if !run_py.exists() {
+        anyhow::bail!("run.py not found in {}. Re-download '{folder}' in Model Manager.", model_dir.display());
+    }
+    let v_arg = if voice_name.is_empty() { "charvi" } else { voice_name };
+    let run_mithi = |py_bin: &str| {
+        let mut cmd = Command::new(py_bin);
+        hide_window(&mut cmd);
+        cmd.current_dir(&model_dir)
+            .env("PYTHONUTF8", "1")
+            .env("PYTHONIOENCODING", "utf-8")
+            .args([
+                "run.py",
+                "--lang", "hi",
+                "--voice", v_arg,
+                "--text", text,
+                "--out", output_wav.to_str().unwrap_or_default(),
+            ])
+            .output()
+    };
+    let out = run_mithi(py)?;
+    if !out.status.success() {
+        let err_s = String::from_utf8_lossy(&out.stderr);
+        if err_s.contains("ModuleNotFoundError") {
+            let mut pip = Command::new(py);
+            hide_window(&mut pip);
+            let req = model_dir.join("requirements.txt");
+            if req.exists() {
+                let _ = pip.args(["-m", "pip", "install", "--user", "--quiet", "-r", req.to_str().unwrap_or_default()]).output();
+            } else {
+                let _ = pip.args(["-m", "pip", "install", "--user", "--quiet", "torch", "transformers", "safetensors", "numpy", "soundfile", "onnxruntime", "espeakng-loader", "phonemizer-fork", "num2words"]).output();
+            }
+            let out2 = run_mithi(py)?;
+            if out2.status.success() {
+                return Ok(());
+            }
+            anyhow::bail!("Mithi TTS error after installing dependencies: {}", String::from_utf8_lossy(&out2.stderr).trim());
+        }
+        anyhow::bail!("Mithi TTS error: {}", err_s.trim());
+    }
+    Ok(())
+}

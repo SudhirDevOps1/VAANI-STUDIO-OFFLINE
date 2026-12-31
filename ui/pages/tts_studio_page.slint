@@ -14,6 +14,9 @@ export component TtsStudioPage inherits Rectangle {
         "Ryan (English Male)",
     ];
     in-out property <int> selected-piper-voice: 0;
+    in-out property <int> selected-indic-model: 0;
+    in-out property <int> selected-mithi-voice: 0;
+    in property <string> active-indic-model-label: "Oomni Mithi v1 Edge (39 MB, 10 Voices)";
     in property <[string]> edge-voices: [
         "Hindi Female (Swara)",
         "Hindi Male (Madhur)",
@@ -74,10 +77,11 @@ export component TtsStudioPage inherits Rectangle {
                         spacing: 8px;
 
                         for eng in [
-                            { id: 0, label: "Windows SAPI (Offline)" },
-                            { id: 1, label: "Piper Neural (Offline HI/EN)" },
-                            { id: 2, label: "Edge TTS (Free Neural Hindi)" },
-                            { id: 3, label: "Cloud / Custom API" },
+                            { id: 0, label: "Windows SAPI" },
+                            { id: 1, label: "Piper Neural" },
+                            { id: 4, label: "Mithi / Vachik (Indic)" },
+                            { id: 2, label: "Edge Neural (Free)" },
+                            { id: 3, label: "Cloud API" },
                         ] : Rectangle {
                             height: 34px;
                             horizontal-stretch: 1;
@@ -101,6 +105,42 @@ export component TtsStudioPage inherits Rectangle {
                     }
 
                     // Contextual helper bar for Piper Neural Offline
+                    if root.tts-engine == 4 : VerticalLayout {
+                        spacing: 8px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "Indic Model:"; width: 110px; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                            for im in [
+                                { id: 0, label: "Mithi v1 Edge (39MB)" },
+                                { id: 1, label: "Mithi Tiny (9.9MB)" },
+                                { id: 2, label: "Vachik Spanda 5M" },
+                                { id: 3, label: "Vachik Bhava 82M" },
+                            ] : Rectangle {
+                                height: 28px; horizontal-stretch: 1; border-radius: 7px;
+                                background: root.selected-indic-model == im.id ? Theme.accent-blue : Theme.bg-pill;
+                                im-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-indic-model = im.id; } }
+                                Text { text: im.label; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                            }
+                        }
+                        if root.selected-indic-model == 0 || root.selected-indic-model == 1 : HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "Mithi Voice:"; width: 110px; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                            for mv in [
+                                { id: 0, label: "Charvi (Female)" },
+                                { id: 1, label: "Satvik (Male)" },
+                                { id: 2, label: "Ahana (Female)" },
+                                { id: 3, label: "Nakul (Male)" },
+                                { id: 4, label: "Vaidehi (Female)" },
+                                { id: 5, label: "Vasant (Male)" },
+                            ] : Rectangle {
+                                height: 26px; horizontal-stretch: 1; border-radius: 6px;
+                                background: root.selected-mithi-voice == mv.id ? Theme.accent-purple : Theme.bg-pill;
+                                mv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-mithi-voice = mv.id; } }
+                                Text { text: mv.label; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                            }
+                        }
+                    }
+
                     if root.tts-engine == 1 : HorizontalLayout {
                         spacing: 10px;
                         alignment: space-between;
