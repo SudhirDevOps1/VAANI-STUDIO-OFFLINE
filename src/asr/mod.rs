@@ -1,3 +1,4 @@
+pub mod vosk_runner;
 pub mod whisper_cpp;
 pub mod cloud;
 pub mod engine;

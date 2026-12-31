@@ -15,6 +15,7 @@ pub enum ModelKind {
     AsrPack,
     WhisperCpp,
     PiperTts,
+    Vosk,
 }
 
 /// An official downloadable artifact from HuggingFace (TinyASR, Whisper.cpp, or Piper Hindi TTS).
@@ -224,6 +225,35 @@ const CATALOG: &[ModelCatalogItem] = &[
         direct_download_url: "https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx",
         companion_json_url: Some("https://huggingface.co/rhasspy/piper-voices/resolve/main/hi/hi_IN/pratham/medium/hi_IN-pratham-medium.onnx.json"),
         source_url: "https://huggingface.co/rhasspy/piper-voices/tree/main/hi/hi_IN/pratham/medium",
+    },
+    // Optional Vosk Offline Hindi & Indian English Models (Alpha Cephei, Apache-2.0)
+    ModelCatalogItem {
+        id: "vosk-hi-small",
+        display_name: "Vosk Small Hindi (Offline Kaldi STT)",
+        kind: ModelKind::Vosk,
+        remote_filename: "vosk-model-small-hi-0.22.zip",
+        local_filename: "vosk-model-small-hi-0.22",
+        languages_label: "Optional Vosk Offline STT: Hindi (42 MB, Apache-2.0)",
+        approx_size_label: "42.4 MB",
+        required_core: false,
+        is_gzipped: false,
+        direct_download_url: "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
+        companion_json_url: None,
+        source_url: "https://alphacephei.com/vosk/models",
+    },
+    ModelCatalogItem {
+        id: "vosk-en-in-small",
+        display_name: "Vosk Small Indian English (Offline Kaldi STT)",
+        kind: ModelKind::Vosk,
+        remote_filename: "vosk-model-small-en-in-0.4.zip",
+        local_filename: "vosk-model-small-en-in-0.4",
+        languages_label: "Optional Vosk Offline STT: Indian English (36 MB, Apache-2.0)",
+        approx_size_label: "35.8 MB",
+        required_core: false,
+        is_gzipped: false,
+        direct_download_url: "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip",
+        companion_json_url: None,
+        source_url: "https://alphacephei.com/vosk/models",
     },
 ];
 

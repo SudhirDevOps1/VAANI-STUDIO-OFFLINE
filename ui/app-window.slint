@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.7.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.8.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -63,13 +63,16 @@ export component AppWindow inherits Window {
     in property <string> editor-notice: "";
     in property <string> model-notice: "";
 
-    // TTS Studio State
+    // TTS Studio State (4 Engines: 0=SAPI, 1=Piper Neural Hindi, 2=Edge Neural, 3=Cloud API)
     in-out property <string> tts-script: "";
+    in-out property <int> tts-engine: 0;
     in property <[string]> local-tts-voices: ["System Default Voice"];
     in-out property <int> selected-tts-voice: 0;
+    in-out property <int> selected-edge-voice: 0;
+    in property <bool> piper-engine-installed: false;
+    in property <string> active-piper-voice: "No Piper voice downloaded yet";
     in-out property <int> tts-rate: 0;
-    in-out property <bool> tts-use-cloud: false;
-    in property <string> tts-status: "Ready — Local Windows Offline TTS (SAPI) or Optional Cloud API";
+    in property <string> tts-status: "Select Windows SAPI, Piper Neural (Hindi Offline), Edge Neural (Free), or Cloud API.";
     in property <bool> tts-speaking: false;
 
     // Media Studio State
@@ -146,8 +149,11 @@ export component AppWindow inherits Window {
     callback open-update-url();
     callback open-external-url(string);
     callback save-api-settings(string, string, string, string, string);
-    callback tts-speak-now(string, int, int, bool);
-    callback tts-export-audio(string, int, int, bool);
+    callback tts-speak-now(string, int, int, int, int);
+    callback tts-export-audio(string, int, int, int, int);
+    callback tts-install-piper();
+    callback media-transcribe-whisper();
+    callback media-transcribe-vosk();
     callback media-pick-file();
     callback media-extract-video(string, string);
     callback media-cut-clip(string, string, bool);
@@ -335,17 +341,19 @@ export component AppWindow inherits Window {
 
                 if root.active-page == 11 : TtsStudioPage {
                     tts-text <=> root.tts-script;
+                    tts-engine <=> root.tts-engine;
                     local-voices: root.local-tts-voices;
                     selected-voice-index <=> root.selected-tts-voice;
+                    selected-edge-voice <=> root.selected-edge-voice;
+                    piper-engine-installed: root.piper-engine-installed;
+                    active-piper-voice: root.active-piper-voice;
                     speech-rate <=> root.tts-rate;
-                    use-cloud-api <=> root.tts-use-cloud;
                     tts-status: root.tts-status;
                     is-speaking: root.tts-speaking;
-                    speak-now(txt, vi, r, cloud) => { root.tts-speak-now(txt, vi, r, cloud); }
-                    export-audio(txt, vi, r, cloud) => { root.tts-export-audio(txt, vi, r, cloud); }
-                    toggle-tts-mode => { root.tts-use-cloud = !root.tts-use-cloud; }
-                    select-voice(idx) => { root.selected-tts-voice = idx; }
-                    change-rate(r) => { root.tts-rate = r; }
+                    speak-now(txt, eng, vi, evi, r) => { root.tts-speak-now(txt, eng, vi, evi, r); }
+                    export-audio(txt, eng, vi, evi, r) => { root.tts-export-audio(txt, eng, vi, evi, r); }
+                    install-piper-engine => { root.tts-install-piper(); }
+                    open-model-manager => { root.active-page = 5; }
                 }
 
                 if root.active-page == 12 : MediaToolsPage {
@@ -357,6 +365,8 @@ export component AppWindow inherits Window {
                     cut-audio-clip(s, e, n) => { root.media-cut-clip(s, e, n); }
                     extract-and-transcribe(s, e) => { root.media-extract-and-transcribe(s, e); }
                     transcribe-via-cloud-api => { root.media-transcribe-cloud(); }
+                    transcribe-via-whisper => { root.media-transcribe-whisper(); }
+                    transcribe-via-vosk => { root.media-transcribe-vosk(); }
                 }
             }
         }

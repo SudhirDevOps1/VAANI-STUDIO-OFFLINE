@@ -1,20 +1,35 @@
-import { ScrollView, TextEdit, LineEdit } from "std-widgets.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { Theme } from "../themes/tokens.slint";
 
 export component TtsStudioPage inherits Rectangle {
     in-out property <string> tts-text: "";
+    // 0 = Windows SAPI (Offline), 1 = Piper Neural (Offline Hindi), 2 = Edge Neural (Free Hindi/EN), 3 = Cloud API
+    in-out property <int> tts-engine: 0;
     in property <[string]> local-voices: ["System Default Voice"];
     in-out property <int> selected-voice-index: 0;
+    in property <[string]> edge-voices: [
+        "Hindi Female (Swara Neural)",
+        "Hindi Male (Madhur Neural)",
+        "Indian English Female (Neerja)",
+        "Indian English Male (Prabhat)",
+        "Bengali Female (Tanishaa)",
+        "Marathi Female (Aarohi)",
+        "Tamil Female (Pallavi)",
+        "Telugu Female (Shruti)",
+        "Gujarati Female (Dhwani)",
+        "Urdu Female (Gul)",
+    ];
+    in-out property <int> selected-edge-voice: 0;
+    in property <bool> piper-engine-installed: false;
+    in property <string> active-piper-voice: "No Piper voice downloaded yet";
     in-out property <int> speech-rate: 0;
-    in-out property <bool> use-cloud-api: false;
-    in property <string> tts-status: "Ready — Local Windows Offline TTS (SAPI) or Optional Cloud API";
+    in property <string> tts-status: "Choose an engine below and click Speak Aloud or Save Audio.";
     in property <bool> is-speaking: false;
 
-    callback speak-now(string, int, int, bool);
-    callback export-audio(string, int, int, bool);
-    callback toggle-tts-mode();
-    callback select-voice(int);
-    callback change-rate(int);
+    callback speak-now(string, int, int, int, int);
+    callback export-audio(string, int, int, int, int);
+    callback install-piper-engine();
+    callback open-model-manager();
 
     background: transparent;
 
@@ -28,36 +43,72 @@ export component TtsStudioPage inherits Rectangle {
             spacing: 14px;
             alignment: start;
 
+            // Header + 4-Engine Selector
             Rectangle {
-                height: 68px;
                 border-radius: Theme.radius-lg;
                 background: Theme.bg-card;
                 border-width: 1px;
                 border-color: Theme.border-subtle;
 
-                HorizontalLayout {
-                    padding-left: 16px; padding-right: 16px;
-                    alignment: space-between;
+                VerticalLayout {
+                    padding: 16px;
                     spacing: 12px;
 
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        Text { text: "Text-to-Speech Studio (Local Offline + Optional Cloud API)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
-                        Text { text: root.tts-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
+                    Text { text: "TTS Voice Studio — Multi-Engine Speech Synthesis"; color: Theme.text-primary; font-size: 15.5px; font-weight: 700; }
+                    Text { text: root.tts-status; color: Theme.accent-cyan; font-size: 12px; wrap: word-wrap; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+
+                        for eng in [
+                            { id: 0, label: "Windows SAPI (Offline)" },
+                            { id: 1, label: "Piper Neural (Offline Hindi)" },
+                            { id: 2, label: "Edge TTS (Free Neural Hindi)" },
+                            { id: 3, label: "Cloud / Custom API" },
+                        ] : Rectangle {
+                            height: 34px;
+                            horizontal-stretch: 1;
+                            border-radius: 8px;
+                            background: root.tts-engine == eng.id ? Theme.accent-blue
+                                : (e-ta.has-hover ? Theme.bg-hover : Theme.bg-pill);
+                            border-width: 1px;
+                            border-color: root.tts-engine == eng.id ? Theme.accent-blue-bright : Theme.border-subtle;
+                            animate background { duration: 130ms; easing: ease-out; }
+                            e-ta := TouchArea { mouse-cursor: pointer; clicked => { root.tts-engine = eng.id; } }
+                            Text {
+                                text: eng.label;
+                                color: #FFFFFF;
+                                font-size: 11.5px;
+                                font-weight: root.tts-engine == eng.id ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
                     }
 
-                    Rectangle {
-                        height: 32px; y: (parent.height - self.height) / 2; border-radius: 8px;
-                        background: root.use-cloud-api ? Theme.accent-purple.transparentize(0.75) : Theme.accent-emerald.transparentize(0.82);
-                        border-width: 1px; border-color: root.use-cloud-api ? Theme.accent-purple : Theme.accent-emerald;
-                        md-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-tts-mode(); } }
+                    // Contextual helper bar for Piper Neural Offline
+                    if root.tts-engine == 1 : HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Active Piper Voice: " + root.active-piper-voice + " • Engine: " + (root.piper-engine-installed ? "Installed ✓" : "Not installed");
+                            color: root.piper-engine-installed ? Theme.accent-emerald : Theme.accent-amber;
+                            font-size: 12px; font-weight: 600; vertical-alignment: center;
+                        }
+
                         HorizontalLayout {
-                            padding-left: 12px; padding-right: 12px;
-                            Text {
-                                text: root.use-cloud-api ? "Engine: Cloud / Custom API" : "Engine: Local Offline (SAPI)";
-                                color: root.use-cloud-api ? #E9D5FF : Theme.accent-emerald;
-                                font-size: 11.5px; font-weight: 700; vertical-alignment: center;
+                            spacing: 8px;
+                            if !root.piper-engine-installed : Rectangle {
+                                height: 30px; border-radius: 7px; background: Theme.accent-blue;
+                                ip-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-piper-engine(); } }
+                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Piper Engine (22 MB)"; color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
+                            }
+                            Rectangle {
+                                height: 30px; border-radius: 7px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-accent;
+                                mm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-model-manager(); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Get Hindi Voices →"; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
                             }
                         }
                     }
@@ -81,21 +132,41 @@ export component TtsStudioPage inherits Rectangle {
                         for r in [-4, -2, 0, 2, 4] : Rectangle {
                             width: 44px; height: 30px; border-radius: 7px;
                             background: root.speech-rate == r ? Theme.accent-blue : Theme.bg-pill;
-                            r-ta := TouchArea { mouse-cursor: pointer; clicked => { root.change-rate(r); } }
+                            r-ta := TouchArea { mouse-cursor: pointer; clicked => { root.speech-rate = r; } }
                             Text { text: r > 0 ? "+" + r : r; color: #FFFFFF; font-size: 11.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                         }
                     }
 
-                    HorizontalLayout {
+                    if root.tts-engine == 0 : HorizontalLayout {
                         spacing: 8px;
-                        Text { text: "Local Voices:"; width: 100px; color: Theme.text-secondary; font-size: 12.5px; vertical-alignment: center; }
+                        Text { text: "SAPI Voices:"; width: 100px; color: Theme.text-secondary; font-size: 12.5px; vertical-alignment: center; }
                         for v[idx] in root.local-voices : Rectangle {
                             height: 30px; border-radius: 7px;
                             background: root.selected-voice-index == idx ? Theme.accent-blue : Theme.bg-pill;
-                            v-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-voice(idx); } }
-                            HorizontalLayout {
-                                padding-left: 10px; padding-right: 10px;
-                                Text { text: v; color: #FFFFFF; font-size: 11.5px; vertical-alignment: center; }
+                            v-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-voice-index = idx; } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: v; color: #FFFFFF; font-size: 11.5px; vertical-alignment: center; } }
+                        }
+                    }
+
+                    if root.tts-engine == 2 : VerticalLayout {
+                        spacing: 6px;
+                        Text { text: "Edge Neural Voices (Free Microsoft Neural Hindi & Indian Languages):"; color: Theme.text-secondary; font-size: 12px; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in [0, 1, 2, 3, 4] : Rectangle {
+                                height: 30px; horizontal-stretch: 1; border-radius: 7px;
+                                background: root.selected-edge-voice == i ? Theme.accent-blue : Theme.bg-pill;
+                                ev-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-edge-voice = i; } }
+                                Text { text: root.edge-voices[i]; color: #FFFFFF; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in [5, 6, 7, 8, 9] : Rectangle {
+                                height: 30px; horizontal-stretch: 1; border-radius: 7px;
+                                background: root.selected-edge-voice == i ? Theme.accent-blue : Theme.bg-pill;
+                                ev2-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-edge-voice = i; } }
+                                Text { text: root.edge-voices[i]; color: #FFFFFF; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
                             }
                         }
                     }
@@ -104,7 +175,7 @@ export component TtsStudioPage inherits Rectangle {
 
             // Text Input + Action Buttons
             Rectangle {
-                min-height: 280px;
+                min-height: 270px;
                 border-radius: Theme.radius-lg;
                 background: Theme.bg-card;
                 border-width: 1px;
@@ -114,10 +185,10 @@ export component TtsStudioPage inherits Rectangle {
                     padding: 16px;
                     spacing: 12px;
 
-                    Text { text: "Script to Synthesize"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+                    Text { text: "Script to Synthesize (Hindi / English / Regional)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
 
                     TextEdit {
-                        min-height: 180px;
+                        min-height: 170px;
                         text <=> root.tts-text;
                         font-size: 15px;
                     }
@@ -127,22 +198,24 @@ export component TtsStudioPage inherits Rectangle {
                         alignment: start;
 
                         Rectangle {
-                            height: 36px; border-radius: 8px; background: Theme.accent-blue;
-                            sp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.speak-now(root.tts-text, root.selected-voice-index, root.speech-rate, root.use-cloud-api); } }
+                            height: 36px; border-radius: 8px;
+                            background: sp-ta.pressed ? #1E40AF : (sp-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue);
+                            animate background { duration: 130ms; easing: ease-out; }
+                            sp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.speak-now(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-edge-voice, root.speech-rate); } }
                             HorizontalLayout {
                                 padding-left: 16px; padding-right: 16px; spacing: 8px;
                                 Image { source: @image-url("../icons/volume.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
-                                Text { text: root.is-speaking ? "Speaking..." : "Speak Aloud"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: root.is-speaking ? "Synthesizing / Speaking..." : "Speak Aloud"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
                             }
                         }
 
                         Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
-                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-audio(root.tts-text, root.selected-voice-index, root.speech-rate, root.use-cloud-api); } }
+                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-audio(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-edge-voice, root.speech-rate); } }
                             HorizontalLayout {
                                 padding-left: 16px; padding-right: 16px; spacing: 8px;
                                 Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
-                                Text { text: root.use-cloud-api ? "Synthesize & Save MP3" : "Save Offline WAV"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: (root.tts-engine == 2 || root.tts-engine == 3) ? "Save Neural MP3" : "Save Offline WAV"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
                             }
                         }
                     }

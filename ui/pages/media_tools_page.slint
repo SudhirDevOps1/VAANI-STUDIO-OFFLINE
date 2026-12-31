@@ -14,6 +14,8 @@ export component MediaToolsPage inherits Rectangle {
     callback cut-audio-clip(string, string, bool);
     callback extract-and-transcribe(string, string);
     callback transcribe-via-cloud-api();
+    callback transcribe-via-whisper();
+    callback transcribe-via-vosk();
 
     background: transparent;
 
@@ -140,6 +142,18 @@ export component MediaToolsPage inherits Rectangle {
                                 Image { source: @image-url("../icons/mic.svg"); colorize: Theme.accent-cyan; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
                                 Text { text: "Extract & Transcribe (TinyASR)"; color: Theme.accent-cyan; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                             }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-emerald;
+                            wh-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-whisper(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Whisper.cpp"; color: Theme.accent-emerald; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-amber;
+                            vs-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-vosk(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Vosk Hindi"; color: Theme.accent-amber; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
                         }
 
                         Rectangle {

@@ -105,6 +105,11 @@ impl ModelManager {
             let _ = std::fs::remove_file(&tmp_dl);
             std::fs::rename(&tmp_out, &target_path)?;
             hash
+        } else if item.remote_filename.ends_with(".zip") {
+            let hash = hash_file(&tmp_dl)?;
+            extract_zip(&tmp_dl, &self.models_dir)?;
+            let _ = std::fs::remove_file(&tmp_dl);
+            hash
         } else {
             let hash = hash_file(&tmp_dl)?;
             std::fs::rename(&tmp_dl, &target_path)?;
@@ -118,7 +123,7 @@ impl ModelManager {
             std::fs::write(&json_path, &json_bytes)?;
         }
 
-        let size_bytes = std::fs::metadata(&target_path)?.len() as i64;
+        let size_bytes = if target_path.is_dir() { 40_000_000 } else { std::fs::metadata(&target_path)?.len() as i64 };
         let verified = self.verify_model_file(item)?;
 
         let record = InstalledModelRecord {
@@ -141,6 +146,9 @@ impl ModelManager {
         let path = self.local_path(item);
         if !path.exists() {
             return Ok(false);
+        }
+        if item.kind == ModelKind::Vosk {
+            return Ok(path.is_dir());
         }
         let meta = std::fs::metadata(&path)?;
         if meta.len() < 1024 {
@@ -178,13 +186,16 @@ impl ModelManager {
                 let json_ok = self.models_dir.join(format!("{}.json", item.local_filename)).exists();
                 Ok(meta.len() > 1_000_000 && json_ok)
             }
+            ModelKind::Vosk => Ok(path.is_dir()),
         }
     }
 
     pub fn remove_model(&self, model_id: &str, db: &Database) -> anyhow::Result<()> {
         if let Some(item) = find_catalog_item(model_id) {
             let path = self.local_path(item);
-            if path.exists() {
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path)?;
+            } else if path.exists() {
                 std::fs::remove_file(&path)?;
             }
             if item.companion_json_url.is_some() {
@@ -229,4 +240,24 @@ fn decompress_and_hash(gz_path: &Path, out_path: &Path) -> anyhow::Result<String
     }
     out.flush()?;
     Ok(hex::encode(hasher.finalize()))
+}
+
+pub fn extract_zip(zip_path: &Path, dest_dir: &Path) -> anyhow::Result<()> {
+    let file = File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let Some(rel) = entry.enclosed_name() else { continue; };
+        let out_path = dest_dir.join(rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out_path)?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let mut out = File::create(&out_path)?;
+            std::io::copy(&mut entry, &mut out)?;
+        }
+    }
+    Ok(())
 }
