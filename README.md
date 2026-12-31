@@ -116,3 +116,9 @@ Huge thanks to the open-source authors and communities whose work makes **Vaani 
 - **[CPAL](https://github.com/RustAudio/cpal)**, **[Symphonia](https://github.com/pdeljanov/Symphonia)**, & **[Hound](https://github.com/ruuda/hound)** — cross-platform audio capture and pure-Rust decoding/WAV encoding.
 - **[SQLite](https://sqlite.org)** & **[rusqlite](https://github.com/rusqlite/rusqlite)** — fast local database with WAL mode and backup/restore.
 - **[FFmpeg](https://ffmpeg.org)**, **[Inno Setup](https://jrsoftware.org/isinfo.php)**, & **[Lucide Icons](https://lucide.dev)** — video extraction, Windows installer packaging, and crisp vector iconography.
+
+
+## Universal Hindi Speech Research & 8 GB RAM Benchmark Blueprint
+- Full verified directory of **Hindi TTS & STT models** (TinyASR, Piper, Mithi v1 Edge, Vachik Bhava 82M, SYSPIN VITS, Whisper.cpp Large-v3-Turbo Q5, Adalat AI Koyal 120M ONNX, IndicConformer, Indic-Transcribe, Indic-Speak) with exact **RAM, GPU, Creator & License audit**: see [`docs/UNIVERSAL_HINDI_SPEECH_RESEARCH_AND_PLAN.md`](docs/UNIVERSAL_HINDI_SPEECH_RESEARCH_AND_PLAN.md).
+- Reproducible local hardware benchmark script (Intel i5-6300U / 8 GB RAM CPU-only): [`scripts/benchmark_hindi_8gb.py`](scripts/benchmark_hindi_8gb.py).
+- **v0.11.0 Highlights:** Studio Vocal Mastering DSP (Podcast Warm / Studio Crisp Reels / Radio Deep), Manual Whisper.cpp & Vosk Model Selectors in Audio Transcription, 19 Catalog Models with RAM/GPU/Creator specs, and Manual Local Model Import (`.bin`, `.gguf`, `.onnx`, `.tzf`, `.zip`).
