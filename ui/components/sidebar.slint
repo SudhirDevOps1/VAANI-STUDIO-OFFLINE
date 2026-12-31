@@ -1,12 +1,13 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../themes/tokens.slint";
 
 component NavItem inherits Rectangle {
-    in property <string> icon;
+    in property <image> icon-source;
     in property <string> label;
     in property <bool> active: false;
     callback clicked();
 
-    height: 38px;
+    height: 36px;
     border-radius: 10px;
     background: root.active ? Theme.grad-nav-active
         : (ta.has-hover ? Theme.bg-hover : transparent);
@@ -22,13 +23,12 @@ component NavItem inherits Rectangle {
         spacing: 10px;
         alignment: start;
 
-        Text {
-            text: root.icon;
-            color: root.active ? #FFFFFF : Theme.text-secondary;
-            font-size: 14px;
-            width: 18px;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        Image {
+            source: root.icon-source;
+            colorize: root.active ? #FFFFFF : Theme.text-secondary;
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
         }
 
         Text {
@@ -52,24 +52,33 @@ export component Sidebar inherits Rectangle {
     background: Theme.bg-sidebar;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 4px;
+        padding: 10px;
+        spacing: 8px;
 
-        NavItem { icon: "⌂"; label: "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }
-        NavItem { icon: "🎙"; label: "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
-        NavItem { icon: "♫"; label: "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
-        NavItem { icon: "✎"; label: "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
-        NavItem { icon: "↺"; label: "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
-        NavItem { icon: "⬡"; label: "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
-        NavItem { icon: "🌐"; label: "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }
-        NavItem { icon: "🎚"; label: "Audio Settings"; active: root.active-page == 7; clicked => { root.active-page = 7; } }
-        NavItem { icon: "▊"; label: "Performance"; active: root.active-page == 8; clicked => { root.active-page = 8; } }
-        NavItem { icon: "⚙"; label: "App Settings"; active: root.active-page == 9; clicked => { root.active-page = 9; } }
-        NavItem { icon: "ⓘ"; label: "About"; active: root.active-page == 10; clicked => { root.active-page = 10; } }
+        // Scrollable Nav Items so small screens never clip
+        ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
 
-        Rectangle { vertical-stretch: 1; }
+            VerticalLayout {
+                spacing: 4px;
+                padding-right: 4px;
 
-        // Privacy / Local Experience Card (matches bottom-left card in reference)
+                NavItem { icon-source: @image-url("../icons/home.svg"); label: "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }
+                NavItem { icon-source: @image-url("../icons/mic.svg"); label: "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
+                NavItem { icon-source: @image-url("../icons/music.svg"); label: "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
+                NavItem { icon-source: @image-url("../icons/edit.svg"); label: "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
+                NavItem { icon-source: @image-url("../icons/history.svg"); label: "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
+                NavItem { icon-source: @image-url("../icons/cube.svg"); label: "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
+                NavItem { icon-source: @image-url("../icons/globe.svg"); label: "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }
+                NavItem { icon-source: @image-url("../icons/sliders.svg"); label: "Audio Settings"; active: root.active-page == 7; clicked => { root.active-page = 7; } }
+                NavItem { icon-source: @image-url("../icons/bar-chart.svg"); label: "Performance"; active: root.active-page == 8; clicked => { root.active-page = 8; } }
+                NavItem { icon-source: @image-url("../icons/settings.svg"); label: "App Settings"; active: root.active-page == 9; clicked => { root.active-page = 9; } }
+                NavItem { icon-source: @image-url("../icons/info.svg"); label: "About"; active: root.active-page == 10; clicked => { root.active-page = 10; } }
+            }
+        }
+
+        // Local AI Workspace Card
         Rectangle {
             height: 112px;
             border-radius: Theme.radius-lg;
@@ -82,11 +91,14 @@ export component Sidebar inherits Rectangle {
                 spacing: 6px;
                 alignment: center;
 
-                Text {
-                    text: "♛";
-                    color: Theme.accent-purple;
-                    font-size: 16px;
-                    horizontal-alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/crown.svg");
+                        colorize: Theme.accent-purple;
+                        width: 18px;
+                        height: 18px;
+                    }
                 }
 
                 Text {
@@ -157,17 +169,17 @@ export component Sidebar inherits Rectangle {
                     }
                 }
 
-                Text {
-                    text: "▂▄▆";
-                    color: Theme.text-secondary;
-                    font-size: 11px;
-                    vertical-alignment: center;
+                Image {
+                    source: @image-url("../icons/signal.svg");
+                    colorize: Theme.accent-emerald;
+                    width: 15px;
+                    height: 15px;
+                    y: (parent.height - self.height) / 2;
                 }
             }
         }
     }
 
-    // Right border hairline
     Rectangle {
         x: parent.width - 1px;
         width: 1px;

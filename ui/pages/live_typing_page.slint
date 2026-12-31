@@ -1,6 +1,6 @@
-import { Theme, LanguageOption, AudioDeviceItem } from "../themes/tokens.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme, LanguageOption } from "../themes/tokens.slint";
 import { AudioVisualizer } from "../components/audio_visualizer.slint";
-import { LanguageChip } from "../components/language_chip.slint";
 
 export component LiveTypingPage inherits Rectangle {
     in property <bool> is-recording: false;
@@ -30,9 +30,8 @@ export component LiveTypingPage inherits Rectangle {
         padding: 16px;
         spacing: 14px;
 
-        // Top Control Bar
         Rectangle {
-            height: 58px;
+            height: 60px;
             border-radius: Theme.radius-lg;
             background: Theme.bg-card;
             border-width: 1px;
@@ -41,18 +40,19 @@ export component LiveTypingPage inherits Rectangle {
             HorizontalLayout {
                 padding-left: 16px; padding-right: 16px;
                 alignment: space-between;
+                spacing: 12px;
 
                 VerticalLayout {
                     alignment: center;
+                    horizontal-stretch: 1;
                     Text { text: "Live Voice Typing"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
-                    Text { text: "Microphone: " + root.active-device-name + " • Language: " + root.active-language-name; color: Theme.text-secondary; font-size: 11.5px; }
+                    Text { text: "Microphone: " + root.active-device-name + " • Language: " + root.active-language-name; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                 }
 
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: 8px;
                     alignment: end;
 
-                    // Auto-detect toggle (TinyLID)
                     Rectangle {
                         height: 32px;
                         y: (parent.height - self.height) / 2;
@@ -64,7 +64,7 @@ export component LiveTypingPage inherits Rectangle {
                         HorizontalLayout {
                             padding-left: 12px; padding-right: 12px;
                             Text {
-                                text: root.auto-detect-language ? "Auto-Detect (TinyLID): ON" : "Auto-Detect (TinyLID): OFF";
+                                text: root.auto-detect-language ? "TinyLID Auto: ON" : "TinyLID Auto: OFF";
                                 color: root.auto-detect-language ? Theme.accent-emerald : Theme.text-secondary;
                                 font-size: 11.5px; font-weight: 600; vertical-alignment: center;
                             }
@@ -99,7 +99,6 @@ export component LiveTypingPage inherits Rectangle {
             }
         }
 
-        // Main Split: Capture Deck (Left) + Full Transcript Stream (Right)
         HorizontalLayout {
             spacing: 14px;
             vertical-stretch: 1;
@@ -127,7 +126,13 @@ export component LiveTypingPage inherits Rectangle {
                             Rectangle {
                                 x: 7px; y: 7px; width: 140px; height: 140px; border-radius: 70px;
                                 background: m-ta.has-hover ? #132245 : #0C1732;
-                                Text { text: root.is-recording ? "🎙" : "🎤"; color: #FFFFFF; font-size: 46px; horizontal-alignment: center; vertical-alignment: center; }
+                                Image {
+                                    source: @image-url("../icons/mic.svg");
+                                    colorize: root.is-recording ? Theme.accent-cyan : #FFFFFF;
+                                    width: 50px; height: 50px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
                             }
                         }
                     }
@@ -163,7 +168,6 @@ export component LiveTypingPage inherits Rectangle {
                 }
             }
 
-            // Right Live Transcript Surface
             Rectangle {
                 horizontal-stretch: 1;
                 border-radius: Theme.radius-lg;
@@ -184,31 +188,37 @@ export component LiveTypingPage inherits Rectangle {
                         border-width: 1px;
                         border-color: Theme.border-subtle;
 
-                        VerticalLayout {
-                            padding: 18px;
-                            spacing: 10px;
-                            alignment: start;
+                        ScrollView {
+                            width: 100%;
+                            height: 100%;
+                            horizontal-scrollbar-policy: always-off;
 
-                            if root.committed-transcript == "" && root.partial-transcript == "" : Text {
-                                text: "No speech captured yet. Click Start and speak naturally — TinyASR processes audio locally with Silero VAD and streaming + full-context second-pass decoding.";
-                                color: Theme.text-muted;
-                                font-size: 14px;
-                                wrap: word-wrap;
-                            }
+                            VerticalLayout {
+                                padding: 18px;
+                                spacing: 10px;
+                                alignment: start;
 
-                            if root.committed-transcript != "" : Text {
-                                text: root.committed-transcript;
-                                color: Theme.text-primary;
-                                font-size: 16px;
-                                wrap: word-wrap;
-                            }
+                                if root.committed-transcript == "" && root.partial-transcript == "" : Text {
+                                    text: "No speech captured yet. Click Start and speak naturally — TinyASR processes audio locally with Silero VAD and streaming + full-context second-pass decoding.";
+                                    color: Theme.text-muted;
+                                    font-size: 14px;
+                                    wrap: word-wrap;
+                                }
 
-                            if root.partial-transcript != "" : Text {
-                                text: root.partial-transcript;
-                                color: Theme.accent-cyan;
-                                font-size: 16px;
-                                font-weight: 600;
-                                wrap: word-wrap;
+                                if root.committed-transcript != "" : Text {
+                                    text: root.committed-transcript;
+                                    color: Theme.text-primary;
+                                    font-size: 16px;
+                                    wrap: word-wrap;
+                                }
+
+                                if root.partial-transcript != "" : Text {
+                                    text: root.partial-transcript;
+                                    color: Theme.accent-cyan;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                    wrap: word-wrap;
+                                }
                             }
                         }
                     }

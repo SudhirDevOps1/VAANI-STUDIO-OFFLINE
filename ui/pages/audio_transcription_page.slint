@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme, AudioJobRow } from "../themes/tokens.slint";
 import { EmptyState } from "../components/empty_state.slint";
 
@@ -15,9 +16,8 @@ export component AudioTranscriptionPage inherits Rectangle {
         padding: 16px;
         spacing: 14px;
 
-        // Dropzone Banner
         Rectangle {
-            height: 150px;
+            height: 140px;
             border-radius: Theme.radius-lg;
             background: drop-ta.has-hover ? #101E3D : Theme.bg-card;
             border-width: 1.5px;
@@ -30,14 +30,16 @@ export component AudioTranscriptionPage inherits Rectangle {
 
             VerticalLayout {
                 alignment: center;
-                spacing: 6px;
-                Text { text: "♫"; color: Theme.accent-cyan; font-size: 28px; horizontal-alignment: center; }
+                spacing: 8px;
+                HorizontalLayout {
+                    alignment: center;
+                    Image { source: @image-url("../icons/folder.svg"); colorize: Theme.accent-cyan; width: 30px; height: 30px; }
+                }
                 Text { text: "Audio Transcription Studio — Click to Select Audio Files (Batch Supported)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
                 Text { text: "Decoded locally via Symphonia (WAV, MP3, FLAC, OGG, M4A) with optional FFmpeg fallback • Resampled to 16 kHz mono for TinyASR"; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: center; }
             }
         }
 
-        // Batch Queue Header
         HorizontalLayout {
             alignment: space-between;
             Text { text: "Transcription Queue (" + root.jobs.length + ")"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
@@ -51,7 +53,6 @@ export component AudioTranscriptionPage inherits Rectangle {
             }
         }
 
-        // Queue List
         Rectangle {
             vertical-stretch: 1;
             border-radius: Theme.radius-lg;
@@ -60,63 +61,69 @@ export component AudioTranscriptionPage inherits Rectangle {
             border-color: Theme.border-subtle;
 
             if root.jobs.length == 0 : EmptyState {
-                icon: "📂";
+                icon-source: @image-url("../icons/music.svg");
                 title: "No audio files queued";
                 subtitle: "Add WAV, MP3, FLAC, OGG, or M4A recordings to transcribe offline with word-level timestamps.";
                 action-label: "Browse Audio Files";
                 action-clicked => { root.browse-files(); }
             }
 
-            if root.jobs.length > 0 : VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                alignment: start;
+            if root.jobs.length > 0 : ScrollView {
+                width: 100%;
+                height: 100%;
+                horizontal-scrollbar-policy: always-off;
 
-                for job in root.jobs : Rectangle {
-                    height: 68px;
-                    border-radius: Theme.radius-md;
-                    background: Theme.bg-inset;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        padding: 12px;
-                        spacing: 12px;
-                        alignment: space-between;
+                    for job in root.jobs : Rectangle {
+                        height: 68px;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
 
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            spacing: 4px;
-                            alignment: center;
+                        HorizontalLayout {
+                            padding: 12px;
+                            spacing: 12px;
+                            alignment: space-between;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: job.filename; color: Theme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
+                                    Text { text: job.format + " • " + job.duration-label; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                                }
+
+                                Rectangle {
+                                    height: 6px; border-radius: 3px; background: #14203B;
+                                    Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.0, min(1.0, job.progress)); border-radius: 3px; background: Theme.accent-blue-bright; }
+                                }
+                            }
 
                             HorizontalLayout {
                                 spacing: 8px;
-                                Text { text: job.filename; color: Theme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
-                                Text { text: job.format + " • " + job.duration-label; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
-                            }
+                                alignment: end;
 
-                            Rectangle {
-                                height: 6px; border-radius: 3px; background: #14203B;
-                                Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.0, min(1.0, job.progress)); border-radius: 3px; background: Theme.accent-blue-bright; }
-                            }
-                        }
+                                Text { text: job.status; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
 
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: end;
+                                Rectangle {
+                                    height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.bg-pill;
+                                    ed-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-job-in-editor(job.id); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Edit"; color: Theme.text-primary; font-size: 11.5px; vertical-alignment: center; } }
+                                }
 
-                            Text { text: job.status; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
-
-                            Rectangle {
-                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.bg-pill;
-                                ed-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-job-in-editor(job.id); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Edit"; color: Theme.text-primary; font-size: 11.5px; vertical-alignment: center; } }
-                            }
-
-                            Rectangle {
-                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-blue;
-                                ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-job(job.id, "srt"); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Export SRT"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                                Rectangle {
+                                    height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-blue;
+                                    ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-job(job.id, "srt"); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Export SRT"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                                }
                             }
                         }
                     }

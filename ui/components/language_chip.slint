@@ -6,7 +6,7 @@ export component LanguageChip inherits Rectangle {
     in property <bool> installed: false;
     callback clicked();
 
-    height: 32px;
+    height: 34px;
     border-radius: 8px;
     background: root.selected ? Theme.accent-blue
         : (touch.has-hover ? Theme.bg-hover : Theme.bg-pill);
@@ -20,8 +20,8 @@ export component LanguageChip inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: 8px;
+        padding-right: 8px;
         spacing: 5px;
         alignment: center;
 
@@ -34,12 +34,12 @@ export component LanguageChip inherits Rectangle {
             overflow: elide;
         }
 
-        if root.selected : Text {
-            text: "✓";
-            color: #FFFFFF;
-            font-size: 11px;
-            font-weight: 700;
-            vertical-alignment: center;
+        if root.selected : Image {
+            source: @image-url("../icons/check.svg");
+            colorize: #FFFFFF;
+            width: 13px;
+            height: 13px;
+            y: (parent.height - self.height) / 2;
         }
     }
 }

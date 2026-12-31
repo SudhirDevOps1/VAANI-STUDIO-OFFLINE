@@ -17,19 +17,17 @@ export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
 
 export component AppWindow inherits Window {
     title: "Vaani Studio — Offline AI Speech to Text";
-    preferred-width: 1280px;
-    preferred-height: 760px;
+    preferred-width: 1320px;
+    preferred-height: 780px;
     min-width: 1024px;
     min-height: 640px;
     background: Theme.bg-window;
 
-    // Navigation & Shell State
     in-out property <int> active-page: 0;
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
     in property <string> sidebar-status: "Ready";
 
-    // Dashboard & Live Voice Typing State
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
     in property <string> total-transcriptions-text: "0";
@@ -41,10 +39,9 @@ export component AppWindow inherits Window {
     in property <string> recording-duration: "00:00:00";
     in property <string> committed-transcript: "";
     in property <string> partial-transcript: "";
-    in property <string> live-status-line: "Ready — install a TinyASR language pack to begin";
+    in property <string> live-status-line: "Ready — download Silero VAD + a language pack in Model Manager to begin";
     in property <[float]> audio-levels: [0.05, 0.08, 0.05, 0.12, 0.06, 0.09, 0.14, 0.07, 0.10, 0.06, 0.08, 0.05];
 
-    // Lists & Collections
     in property <[LanguageOption]> languages: [];
     in property <[HistoryRow]> recent-history: [];
     in property <[HistoryRow]> history-items: [];
@@ -52,13 +49,12 @@ export component AppWindow inherits Window {
     in property <[AudioJobRow]> audio-jobs: [];
     in property <[AudioDeviceItem]> audio-devices: [];
 
-    // Editor State
     in-out property <string> editor-title: "Untitled Transcript";
     in-out property <string> editor-text: "";
     in property <string> editor-metadata: "Language: — • Words: 0";
     in property <string> editor-notice: "";
+    in property <string> model-notice: "";
 
-    // System / Performance / Settings State
     in property <float> cpu-usage: 0.0;
     in property <float> memory-usage: 0.0;
     in property <float> disk-usage: 0.0;
@@ -77,7 +73,6 @@ export component AppWindow inherits Window {
     in property <string> data-directory: "";
     in property <string> tinyasr-api-version: "v10";
 
-    // Callbacks bound to Rust AppController
     callback toggle-record();
     callback pause-resume-record();
     callback stop-record();
@@ -114,9 +109,6 @@ export component AppWindow inherits Window {
     callback toggle-minimize-to-tray();
     callback toggle-paragraphing();
     callback clear-all-history();
-    callback window-minimize();
-    callback window-toggle-maximize();
-    callback window-close();
 
     VerticalLayout {
         spacing: 0px;
@@ -126,9 +118,7 @@ export component AppWindow inherits Window {
             model-ready: root.model-ready;
             open-settings => { root.active-page = 9; }
             open-models => { root.active-page = 5; }
-            minimize-window => { root.window-minimize(); }
-            toggle-maximize => { root.window-toggle-maximize(); }
-            close-window => { root.window-close(); }
+            open-about => { root.active-page = 10; }
         }
 
         HorizontalLayout {
@@ -230,6 +220,7 @@ export component AppWindow inherits Window {
                 if root.active-page == 5 : ModelLibraryPage {
                     models: root.model-entries;
                     storage-usage-label: root.storage-usage-label;
+                    model-notice: root.model-notice;
                     download-model(id) => { root.model-download(id); }
                     activate-model(id) => { root.model-activate(id); }
                     verify-model(id) => { root.model-verify(id); }

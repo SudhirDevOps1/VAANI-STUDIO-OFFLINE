@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,7 +10,7 @@ use tracing::{error, info};
 use vaani_studio::app::controller::AppBackend;
 use vaani_studio::asr::TinyAsrEngine;
 use vaani_studio::language::{find_language, verified_languages};
-use vaani_studio::models::official_model_catalog;
+use vaani_studio::models::{ModelKind, find_catalog_item, official_model_catalog};
 use vaani_studio::performance::SystemMonitor;
 use vaani_studio::transcription::{LiveUpdate, LiveVoiceWorker, transcribe_audio_file_job};
 use vaani_studio::windows::{TrayHandle, enable_dpi_awareness, set_windows_startup};
@@ -84,8 +84,17 @@ fn main() -> anyhow::Result<()> {
                 cfg.active_language_code = code_str.clone();
                 let _ = cfg.save(&b.db);
             }
-            let _ = b.ensure_engine_for_language(&code_str);
+            let load_res = b.ensure_engine_for_language(&code_str);
             if let Some(app) = w.upgrade() {
+                match load_res {
+                    Ok(_) => app.set_live_status_line(SharedString::from(format!(
+                        "Loaded TinyASR pack for {}. Ready to record.",
+                        find_language(&code_str).map(|l| l.name).unwrap_or(&code_str)
+                    ))),
+                    Err(e) => app.set_live_status_line(SharedString::from(format!(
+                        "Pack not installed yet ({e}). Open Model Manager to download."
+                    ))),
+                }
                 refresh_all_ui(&app, &b);
             }
         });
@@ -131,8 +140,10 @@ fn main() -> anyhow::Result<()> {
                 Err(err) => {
                     if let Some(app) = w.upgrade() {
                         app.set_live_status_line(SharedString::from(format!(
-                            "Model required: {err}. Download Silero VAD + language pack in Model Manager."
+                            "Model required: {err}. Open Model Manager to download Silero VAD + language pack."
                         )));
+                        app.set_model_notice("Please download Silero VAD and your desired language pack first.".into());
+                        app.set_active_page(5);
                     }
                     return;
                 }
@@ -216,7 +227,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Pause / Resume Live Recording
+    // Pause / Resume / Stop / Clear / Copy / Save Live
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -232,7 +243,6 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Stop Live Recording
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -248,7 +258,6 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Clear Live Transcript
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -263,7 +272,6 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Copy & Save Live Transcript
     {
         let w = ui.as_weak();
         ui.on_copy_transcript(move || {
@@ -298,7 +306,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Audio File Browser & Batch Transcription
+    // Audio File Browser & Batch Transcription with live queue rows
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -317,7 +325,9 @@ fn main() -> anyhow::Result<()> {
                 Ok(e) => e,
                 Err(err) => {
                     if let Some(app) = w.upgrade() {
-                        app.set_live_status_line(SharedString::from(format!("Model required: {err}")));
+                        app.set_model_notice(SharedString::from(format!(
+                            "Model required before transcribing audio: {err}"
+                        )));
                         app.set_active_page(5);
                     }
                     return;
@@ -325,7 +335,24 @@ fn main() -> anyhow::Result<()> {
             };
 
             b.batch_cancel.store(false, Ordering::SeqCst);
+
+            let job_ids: Vec<String> = paths.iter().map(|_| uuid::Uuid::new_v4().to_string()).collect();
+            let initial_rows: Vec<AudioJobRow> = paths
+                .iter()
+                .zip(job_ids.iter())
+                .map(|(p, jid)| AudioJobRow {
+                    id: jid.clone().into(),
+                    filename: p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "audio".into()).into(),
+                    format: p.extension().map(|e| e.to_string_lossy().to_ascii_uppercase()).unwrap_or_else(|| "AUDIO".into()).into(),
+                    duration_label: "Queued".into(),
+                    status: "Queued".into(),
+                    progress: 0.0,
+                    transcript_preview: "".into(),
+                })
+                .collect();
+
             if let Some(app) = w.upgrade() {
+                app.set_audio_jobs(ModelRc::from(Rc::new(VecModel::from(initial_rows))));
                 app.set_active_page(2);
                 app.set_is_batch_processing(true);
             }
@@ -338,10 +365,15 @@ fn main() -> anyhow::Result<()> {
                 } else {
                     None
                 };
-                for path in paths {
+
+                for (idx, (path, job_id)) in paths.into_iter().zip(job_ids.into_iter()).enumerate() {
                     if b_task.batch_cancel.load(Ordering::Relaxed) {
+                        update_audio_job_row(&w_task, idx, None, "Cancelled", 0.0);
                         break;
                     }
+                    update_audio_job_row(&w_task, idx, None, "Transcribing...", 0.1);
+
+                    let w_prog = w_task.clone();
                     let outcome = transcribe_audio_file_job(
                         &path,
                         &engine,
@@ -349,51 +381,62 @@ fn main() -> anyhow::Result<()> {
                         &cfg.active_language_code,
                         cfg.auto_detect_language,
                         &b_task.batch_cancel,
-                        |_| {},
+                        move |p| {
+                            update_audio_job_row(&w_prog, idx, None, "Transcribing...", p);
+                        },
                     );
-                    if let Ok(res) = outcome {
-                        let now = chrono::Utc::now().to_rfc3339();
-                        let id = uuid::Uuid::new_v4().to_string();
-                        let lang_name = find_language(&res.language_code)
-                            .map(|l| l.name)
-                            .unwrap_or("Unknown")
-                            .to_string();
-                        let wc = res.transcript_text.split_whitespace().count() as i64;
-                        let wpm = if res.duration_secs > 1.0 {
-                            (wc as f64) / (res.duration_secs as f64 / 60.0)
-                        } else {
-                            0.0
-                        };
-                        let rec = vaani_studio::database::TranscriptionRecord {
-                            id: id.clone(),
-                            title: res.file_name.clone(),
-                            transcript_text: res.transcript_text.clone(),
-                            segments_json: serde_json::to_string(&res.segments).unwrap_or_default(),
-                            language_code: res.language_code.clone(),
-                            language_name: lang_name,
-                            source_type: "file".to_string(),
-                            duration_secs: res.duration_secs as f64,
-                            audio_bytes: res.file_size_bytes as i64,
-                            word_count: wc,
-                            wpm,
-                            model_pack_id: engine.pack_id().to_string(),
-                            created_at: now.clone(),
-                            updated_at: now,
-                        };
-                        let _ = b_task.db.insert_transcription(&rec);
-                        let _ = b_task.db.insert_audio_file(
-                            &uuid::Uuid::new_v4().to_string(),
-                            &id,
-                            &path.to_string_lossy(),
-                            &res.file_name,
-                            &res.format,
-                            res.file_size_bytes as i64,
-                            res.duration_secs as f64,
-                            res.original_sample_rate as i64,
-                            res.original_channels as i64,
-                        );
+
+                    match outcome {
+                        Ok(res) => {
+                            let now = chrono::Utc::now().to_rfc3339();
+                            let lang_name = find_language(&res.language_code)
+                                .map(|l| l.name)
+                                .unwrap_or("Unknown")
+                                .to_string();
+                            let wc = res.transcript_text.split_whitespace().count() as i64;
+                            let wpm = if res.duration_secs > 1.0 {
+                                (wc as f64) / (res.duration_secs as f64 / 60.0)
+                            } else {
+                                0.0
+                            };
+                            let rec = vaani_studio::database::TranscriptionRecord {
+                                id: job_id.clone(),
+                                title: res.file_name.clone(),
+                                transcript_text: res.transcript_text.clone(),
+                                segments_json: serde_json::to_string(&res.segments).unwrap_or_default(),
+                                language_code: res.language_code.clone(),
+                                language_name: lang_name,
+                                source_type: "file".to_string(),
+                                duration_secs: res.duration_secs as f64,
+                                audio_bytes: res.file_size_bytes as i64,
+                                word_count: wc,
+                                wpm,
+                                model_pack_id: engine.pack_id().to_string(),
+                                created_at: now.clone(),
+                                updated_at: now,
+                            };
+                            let _ = b_task.db.insert_transcription(&rec);
+                            let _ = b_task.db.insert_audio_file(
+                                &uuid::Uuid::new_v4().to_string(),
+                                &job_id,
+                                &path.to_string_lossy(),
+                                &res.file_name,
+                                &res.format,
+                                res.file_size_bytes as i64,
+                                res.duration_secs as f64,
+                                res.original_sample_rate as i64,
+                                res.original_channels as i64,
+                            );
+                            let dur_lbl = AppBackend::format_duration_short(res.duration_secs as f64);
+                            update_audio_job_row(&w_task, idx, Some(dur_lbl), "Completed", 1.0);
+                        }
+                        Err(e) => {
+                            error!("Batch file transcription error: {e}");
+                            update_audio_job_row(&w_task, idx, None, &format!("Error: {e}"), 0.0);
+                        }
                     }
                 }
+
                 let weak_done = w_task.clone();
                 let b_done = Arc::clone(&b_task);
                 let _ = slint::invoke_from_event_loop(move || {
@@ -406,7 +449,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Cancel Batch
+    // Cancel Batch, Open Job in Editor, Export Job
     {
         let b = Arc::clone(&backend);
         ui.on_cancel_batch(move || {
@@ -414,25 +457,65 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Model Download (explicit user click only)
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_open_job_in_editor(move |job_id| {
+            open_record_in_editor(&b, &w, &job_id);
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        ui.on_export_job(move |job_id, ext| {
+            if let Ok(Some(rec)) = b.db.get_transcription(&job_id) {
+                let ext_s = ext.to_string();
+                if let Some(dest) = rfd::FileDialog::new()
+                    .set_file_name(format!("{}.{ext_s}", rec.title))
+                    .save_file()
+                {
+                    let _ = b.export_record_to_path(
+                        &rec.title,
+                        &rec.language_name,
+                        &rec.transcript_text,
+                        &rec.segments_json,
+                        &ext_s,
+                        &dest,
+                    );
+                }
+            }
+        });
+    }
+
+    // Model Download with live progress + Activate + Verify + Remove
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
         let rt_bg = Arc::clone(&rt);
         ui.on_model_download(move |model_id| {
             let id = model_id.to_string();
+            update_model_row_progress(&w, &id, true, 0.02, "Starting download...");
             let b_dl = Arc::clone(&b);
             let w_dl = w.clone();
             rt_bg.spawn(async move {
+                let w_prog = w_dl.clone();
+                let id_prog = id.clone();
                 let res = b_dl
                     .model_manager
-                    .download_model(&id, &b_dl.db, |_| {})
+                    .download_model(&id, &b_dl.db, move |p| {
+                        update_model_row_progress(&w_prog, &id_prog, true, p, "Downloading from HuggingFace...");
+                    })
                     .await;
-                if let Err(e) = res {
-                    error!(model_id = %id, "Model download failed: {e}");
-                }
+                let notice = match res {
+                    Ok(_) => format!("Downloaded and verified '{id}' locally."),
+                    Err(e) => {
+                        error!(model_id = %id, "Model download failed: {e}");
+                        format!("Download failed for '{id}': {e}")
+                    }
+                };
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_dl.upgrade() {
+                        app.set_model_notice(notice.into());
                         refresh_all_ui(&app, &b_dl);
                     }
                 });
@@ -440,12 +523,91 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Model Activate / Verify / Remove
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_model_activate(move |model_id| {
+            let id = model_id.to_string();
+            let notice = match find_catalog_item(&id) {
+                Some(item) if item.kind == ModelKind::AsrPack => {
+                    let lang_for_pack = verified_languages()
+                        .iter()
+                        .find(|l| l.pack_id == id)
+                        .map(|l| l.code)
+                        .unwrap_or("hi");
+                    {
+                        let mut cfg = b.settings.lock();
+                        cfg.active_language_code = lang_for_pack.to_string();
+                        let _ = cfg.save(&b.db);
+                    }
+                    match b.ensure_engine_for_language(lang_for_pack) {
+                        Ok(_) => format!("Loaded TinyASR pack '{id}' into memory."),
+                        Err(e) => format!("Could not load '{id}': {e}"),
+                    }
+                }
+                Some(_) => format!("Core helper '{id}' is loaded automatically when needed."),
+                None => format!("Unknown model '{id}'."),
+            };
+            if let Some(app) = w.upgrade() {
+                app.set_model_notice(notice.into());
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_model_verify(move |model_id| {
+            let id = model_id.to_string();
+            let notice = if let Some(item) = find_catalog_item(&id) {
+                match b.model_manager.verify_model_file(item) {
+                    Ok(true) => format!("Verified '{id}': integrity OK."),
+                    Ok(false) => format!("Verification failed for '{id}': file is missing or corrupted. Please re-download."),
+                    Err(e) => format!("Verification error for '{id}': {e}"),
+                }
+            } else {
+                format!("Unknown model '{id}'.")
+            };
+            if let Some(app) = w.upgrade() {
+                app.set_model_notice(notice.into());
+            }
+        });
+    }
+
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
         ui.on_model_remove(move |model_id| {
             let _ = b.model_manager.remove_model(&model_id, &b.db);
+            if let Some(app) = w.upgrade() {
+                app.set_model_notice(SharedString::from(format!("Removed '{model_id}' from local storage.")));
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    // Audio Device Selection & Refresh
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_select_audio_device(move |dev_id| {
+            let devices = AppBackend::list_devices();
+            if let Some(found) = devices.into_iter().find(|d| d.id == dev_id.as_str()) {
+                let mut cfg = b.settings.lock();
+                cfg.preferred_mic_name = Some(found.name);
+                let _ = cfg.save(&b.db);
+            }
+            if let Some(app) = w.upgrade() {
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_refresh_audio_devices(move || {
             if let Some(app) = w.upgrade() {
                 refresh_all_ui(&app, &b);
             }
@@ -569,18 +731,7 @@ fn main() -> anyhow::Result<()> {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
         ui.on_history_open(move |id| {
-            if let Ok(Some(rec)) = b.db.get_transcription(&id) {
-                *b.active_editor_id.lock() = Some(rec.id);
-                if let Some(app) = w.upgrade() {
-                    app.set_editor_title(rec.title.into());
-                    app.set_editor_text(rec.transcript_text.into());
-                    app.set_editor_metadata(SharedString::from(format!(
-                        "Language: {} • Words: {} • Source: {}",
-                        rec.language_name, rec.word_count, rec.source_type
-                    )));
-                    app.set_active_page(3);
-                }
-            }
+            open_record_in_editor(&b, &w, &id);
         });
     }
 
@@ -624,7 +775,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Performance & App Settings Callbacks
+    // Performance & App Settings Callbacks (all wired!)
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -690,6 +841,36 @@ fn main() -> anyhow::Result<()> {
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
+        ui.on_toggle_minimize_to_tray(move || {
+            {
+                let mut cfg = b.settings.lock();
+                cfg.minimize_to_tray = !cfg.minimize_to_tray;
+                let _ = cfg.save(&b.db);
+            }
+            if let Some(app) = w.upgrade() {
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_toggle_paragraphing(move || {
+            {
+                let mut cfg = b.settings.lock();
+                cfg.enable_paragraphing = !cfg.enable_paragraphing;
+                let _ = cfg.save(&b.db);
+            }
+            if let Some(app) = w.upgrade() {
+                refresh_all_ui(&app, &b);
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
         ui.on_clear_all_history(move || {
             let _ = b.db.clear_all_transcriptions();
             if let Some(app) = w.upgrade() {
@@ -698,45 +879,83 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // Native Window Controls
-    {
-        let w = ui.as_weak();
-        ui.on_window_minimize(move || {
-            if let Some(app) = w.upgrade() {
-                app.window().set_minimized(true);
-            }
-        });
-    }
-    {
-        let w = ui.as_weak();
-        ui.on_window_toggle_maximize(move || {
-            if let Some(app) = w.upgrade() {
-                let cur = app.window().is_maximized();
-                app.window().set_maximized(!cur);
-            }
-        });
-    }
-    {
-        let b = Arc::clone(&backend);
-        let w = ui.as_weak();
-        ui.on_window_close(move || {
-            if let Some(mut worker) = b.live_worker.lock().take() {
-                worker.stop();
-            }
-            if let Some(app) = w.upgrade() {
-                let _ = app.hide();
-            }
-        });
-    }
-
-    info!("Vaani Studio UI started");
+    info!("Vaani Studio v0.2.0 UI started");
     ui.run()?;
 
-    // Graceful shutdown of background audio capture
     if let Some(mut worker) = backend.live_worker.lock().take() {
         worker.stop();
     }
     Ok(())
+}
+
+fn open_record_in_editor(b: &Arc<AppBackend>, w: &slint::Weak<AppWindow>, id: &str) {
+    if let Ok(Some(rec)) = b.db.get_transcription(id) {
+        *b.active_editor_id.lock() = Some(rec.id);
+        if let Some(app) = w.upgrade() {
+            app.set_editor_title(rec.title.into());
+            app.set_editor_text(rec.transcript_text.into());
+            app.set_editor_metadata(SharedString::from(format!(
+                "Language: {} • Words: {} • Source: {}",
+                rec.language_name, rec.word_count, rec.source_type
+            )));
+            app.set_active_page(3);
+        }
+    }
+}
+
+fn update_model_row_progress(
+    weak: &slint::Weak<AppWindow>,
+    model_id: &str,
+    downloading: bool,
+    progress: f32,
+    status: &str,
+) {
+    let w = weak.clone();
+    let id = model_id.to_string();
+    let st = status.to_string();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(app) = w.upgrade() {
+            let model = app.get_model_entries();
+            let mut items: Vec<ModelEntry> = (0..model.row_count())
+                .filter_map(|i| model.row_data(i))
+                .collect();
+            for item in &mut items {
+                if item.id.as_str() == id {
+                    item.downloading = downloading;
+                    item.progress = progress;
+                    item.status_text = st.clone().into();
+                }
+            }
+            app.set_model_entries(ModelRc::from(Rc::new(VecModel::from(items))));
+        }
+    });
+}
+
+fn update_audio_job_row(
+    weak: &slint::Weak<AppWindow>,
+    idx: usize,
+    duration_label: Option<String>,
+    status: &str,
+    progress: f32,
+) {
+    let w = weak.clone();
+    let st = status.to_string();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(app) = w.upgrade() {
+            let model = app.get_audio_jobs();
+            let mut items: Vec<AudioJobRow> = (0..model.row_count())
+                .filter_map(|i| model.row_data(i))
+                .collect();
+            if let Some(row) = items.get_mut(idx) {
+                row.status = st.into();
+                row.progress = progress;
+                if let Some(dur) = duration_label {
+                    row.duration_label = dur.into();
+                }
+            }
+            app.set_audio_jobs(ModelRc::from(Rc::new(VecModel::from(items))));
+        }
+    });
 }
 
 fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
@@ -756,7 +975,6 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
     ui.set_minimize_to_tray(cfg.minimize_to_tray);
     ui.set_enable_paragraphing(cfg.enable_paragraphing);
 
-    // Genuine SQLite statistics (0 / "— WPM" when empty)
     ui.set_total_transcriptions_text(SharedString::from(stats.total_transcriptions.to_string()));
     ui.set_audio_processed_text(SharedString::from(AppBackend::format_bytes(
         stats.total_audio_bytes.max(0) as u64,
@@ -768,7 +986,6 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
 
     ui.set_model_ready(backend.active_engine.lock().is_some());
 
-    // Verified languages list
     let langs: Vec<LanguageOption> = verified_languages()
         .iter()
         .map(|l| LanguageOption {
@@ -784,7 +1001,6 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
         .collect();
     ui.set_languages(ModelRc::from(Rc::new(VecModel::from(langs))));
 
-    // Model library entries
     let active_pack = backend
         .active_engine
         .lock()
@@ -816,14 +1032,24 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
         AppBackend::format_bytes(backend.model_manager.total_storage_bytes())
     )));
 
-    // History lists
     let all_rows = backend.db.search_transcriptions("", 100).unwrap_or_default();
     let recent: Vec<_> = all_rows.iter().take(3).cloned().collect();
     ui.set_recent_history(records_to_history_model(&recent));
     ui.set_history_items(records_to_history_model(&all_rows));
 
-    // Audio devices
-    let devices: Vec<AudioDeviceItem> = AppBackend::list_devices()
+    let raw_devices = AppBackend::list_devices();
+    let selected_dev = cfg
+        .preferred_mic_name
+        .as_deref()
+        .and_then(|name| raw_devices.iter().find(|d| d.name == name))
+        .or_else(|| raw_devices.iter().find(|d| d.is_default))
+        .or_else(|| raw_devices.first());
+    if let Some(d) = selected_dev {
+        ui.set_active_device_id(d.id.clone().into());
+        ui.set_active_device_name(d.name.clone().into());
+    }
+
+    let devices: Vec<AudioDeviceItem> = raw_devices
         .into_iter()
         .map(|d| AudioDeviceItem {
             id: d.id.into(),

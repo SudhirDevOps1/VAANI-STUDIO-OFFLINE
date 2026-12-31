@@ -4,7 +4,7 @@ export component StatCard inherits Rectangle {
     in property <string> title;
     in property <string> value;
     in property <string> badge-text: "";
-    in property <string> icon-glyph: "●";
+    in property <image> icon-source;
     in property <color> accent: Theme.accent-cyan;
     in property <float> fill-ratio: 0.0;
 
@@ -34,13 +34,13 @@ export component StatCard inherits Rectangle {
                 border-width: 1px;
                 border-color: root.accent.transparentize(0.55);
 
-                Text {
-                    text: root.icon-glyph;
-                    color: root.accent;
-                    font-size: 17px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                Image {
+                    source: root.icon-source;
+                    colorize: root.accent;
+                    width: 20px;
+                    height: 20px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                 }
             }
 
@@ -67,6 +67,7 @@ export component StatCard inherits Rectangle {
                         font-size: 20px;
                         font-weight: 700;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
 
                     if root.badge-text != "" : Rectangle {
@@ -93,7 +94,6 @@ export component StatCard inherits Rectangle {
             }
         }
 
-        // Subtle metric progress / accent bar at card bottom
         Rectangle {
             height: 4px;
             border-radius: 2px;

@@ -1,5 +1,5 @@
+import { LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme, HistoryRow } from "../themes/tokens.slint";
-import { LineEdit } from "std-widgets.slint";
 import { EmptyState } from "../components/empty_state.slint";
 
 export component HistoryPage inherits Rectangle {
@@ -45,50 +45,56 @@ export component HistoryPage inherits Rectangle {
             border-color: Theme.border-subtle;
 
             if root.items.length == 0 : EmptyState {
-                icon: "↺";
+                icon-source: @image-url("../icons/history.svg");
                 title: "No transcription history found";
                 subtitle: "Completed live sessions and audio file transcriptions are stored locally in SQLite.";
             }
 
-            if root.items.length > 0 : VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                alignment: start;
+            if root.items.length > 0 : ScrollView {
+                width: 100%;
+                height: 100%;
+                horizontal-scrollbar-policy: always-off;
 
-                for row in root.items : Rectangle {
-                    height: 62px;
-                    border-radius: Theme.radius-md;
-                    background: Theme.bg-inset;
-                    border-width: 1px;
-                    border-color: Theme.border-subtle;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        padding-left: 14px; padding-right: 14px;
-                        spacing: 12px;
-                        alignment: space-between;
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 3px;
-                            Text { text: row.title + " (" + row.language + ")"; color: Theme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
-                            Text { text: row.preview; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
-                        }
+                    for row in root.items : Rectangle {
+                        height: 62px;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
 
                         HorizontalLayout {
-                            spacing: 8px;
-                            Text { text: row.duration-label + " • " + row.timestamp; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                            padding-left: 14px; padding-right: 14px;
+                            spacing: 12px;
+                            alignment: space-between;
 
-                            Rectangle {
-                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-blue;
-                                op-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-item(row.id); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Open"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 3px;
+                                Text { text: row.title + " (" + row.language + ")"; color: Theme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
+                                Text { text: row.preview; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                             }
 
-                            Rectangle {
-                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-danger-bg;
-                                dl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.delete-item(row.id); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Delete"; color: #FCA5A5; font-size: 11.5px; vertical-alignment: center; } }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: row.duration-label + " • " + row.timestamp; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+
+                                Rectangle {
+                                    height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-blue;
+                                    op-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-item(row.id); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Open"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                                }
+
+                                Rectangle {
+                                    height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-danger-bg;
+                                    dl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.delete-item(row.id); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Delete"; color: #FCA5A5; font-size: 11.5px; vertical-alignment: center; } }
+                                }
                             }
                         }
                     }

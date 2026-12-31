@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme, LanguageOption } from "../themes/tokens.slint";
 
 export component LanguageManagementPage inherits Rectangle {
@@ -14,7 +15,7 @@ export component LanguageManagementPage inherits Rectangle {
         spacing: 12px;
 
         Rectangle {
-            height: 60px;
+            height: 64px;
             border-radius: Theme.radius-lg;
             background: Theme.bg-card;
             border-width: 1px;
@@ -23,11 +24,13 @@ export component LanguageManagementPage inherits Rectangle {
             HorizontalLayout {
                 padding-left: 16px; padding-right: 16px;
                 alignment: space-between;
+                spacing: 12px;
 
                 VerticalLayout {
                     alignment: center;
-                    Text { text: "Verified Multilingual Speech Recognition (TinyASR + TinyLID)"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
-                    Text { text: "Only officially published TinyASR language packs are enabled. TinyASR API v10 requires one language per session (or TinyLID pre-detection)."; color: Theme.text-secondary; font-size: 11.5px; }
+                    horizontal-stretch: 1;
+                    Text { text: "Verified Multilingual Speech Recognition (TinyASR + TinyLID)"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
+                    Text { text: "Only officially published TinyASR language packs are enabled. TinyASR API v10 requires one language per session (or TinyLID pre-detection)."; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                 }
 
                 Rectangle {
@@ -47,41 +50,49 @@ export component LanguageManagementPage inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-subtle;
 
-            VerticalLayout {
-                padding: 12px;
-                spacing: 6px;
-                alignment: start;
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                horizontal-scrollbar-policy: always-off;
 
-                for lang in root.languages : Rectangle {
-                    height: 46px;
-                    border-radius: Theme.radius-sm;
-                    background: Theme.bg-inset;
-                    border-width: 1px;
-                    border-color: lang.selected ? Theme.accent-blue : Theme.border-subtle;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        padding-left: 14px; padding-right: 14px;
-                        alignment: space-between;
-
-                        HorizontalLayout {
-                            spacing: 12px;
-                            Text { text: lang.name + " (" + lang.native-name + ")"; color: Theme.text-primary; font-size: 13px; font-weight: 600; width: 210px; vertical-alignment: center; }
-                            Text { text: "Code: " + lang.code + " • Pack: " + lang.pack-id; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
-                            Text { text: lang.wer-note; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
-                        }
+                    for lang in root.languages : Rectangle {
+                        height: 48px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.bg-inset;
+                        border-width: 1px;
+                        border-color: lang.selected ? Theme.accent-blue : Theme.border-subtle;
 
                         HorizontalLayout {
-                            spacing: 8px;
-                            if !lang.installed : Rectangle {
-                                height: 26px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.bg-pill;
-                                dl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-model-library(); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Get Pack →"; color: Theme.accent-blue-bright; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                            padding-left: 14px; padding-right: 14px;
+                            alignment: space-between;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 12px;
+                                horizontal-stretch: 1;
+                                Text { text: lang.name + " (" + lang.native-name + ")"; color: Theme.text-primary; font-size: 13px; font-weight: 600; width: 200px; vertical-alignment: center; overflow: elide; }
+                                Text { text: "Code: " + lang.code + " • Pack: " + lang.pack-id; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+                                Text { text: lang.wer-note; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; overflow: elide; }
                             }
-                            Rectangle {
-                                height: 26px; y: (parent.height - self.height) / 2; border-radius: 6px;
-                                background: lang.selected ? Theme.accent-blue : Theme.bg-pill;
-                                sl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-language(lang.code); } }
-                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: lang.selected ? "Default ✓" : "Select"; color: #FFFFFF; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                if !lang.installed : Rectangle {
+                                    height: 26px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.bg-pill;
+                                    dl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-model-library(); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Get Pack →"; color: Theme.accent-blue-bright; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                                }
+                                Rectangle {
+                                    height: 26px; y: (parent.height - self.height) / 2; border-radius: 6px;
+                                    background: lang.selected ? Theme.accent-blue : Theme.bg-pill;
+                                    sl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-language(lang.code); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: lang.selected ? "Default" : "Select"; color: #FFFFFF; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                                }
                             }
                         }
                     }
