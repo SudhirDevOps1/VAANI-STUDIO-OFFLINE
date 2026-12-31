@@ -1,0 +1,665 @@
+import { Theme, LanguageOption, HistoryRow } from "../themes/tokens.slint";
+import { StatCard } from "../components/stat_card.slint";
+import { LanguageChip } from "../components/language_chip.slint";
+import { AudioVisualizer } from "../components/audio_visualizer.slint";
+import { EmptyState } from "../components/empty_state.slint";
+
+export component DashboardPage inherits Rectangle {
+    // KPI metrics (real SQLite & live session values)
+    in property <string> active-language-name: "Hindi";
+    in property <string> language-mode-badge: "Manual";
+    in property <string> total-transcriptions-text: "0";
+    in property <string> audio-processed-text: "0 B";
+    in property <string> avg-speed-text: "— WPM";
+
+    // Live Voice Typing state
+    in property <bool> is-recording: false;
+    in property <bool> is-paused: false;
+    in property <string> recording-duration: "00:00:00";
+    in property <string> committed-transcript: "";
+    in property <string> partial-transcript: "";
+    in property <string> live-status-line: "Ready — click the microphone to start offline dictation";
+    in property <[float]> audio-levels: [0.05, 0.08, 0.05, 0.12, 0.06, 0.09, 0.14, 0.07, 0.10, 0.06, 0.08, 0.05];
+
+    // Supported Languages & System Status
+    in property <[LanguageOption]> languages: [];
+    in property <float> cpu-usage: 0.0;
+    in property <float> memory-usage: 0.0;
+    in property <float> disk-usage: 0.0;
+
+    // Recent History
+    in property <[HistoryRow]> recent-history: [];
+
+    // Actions
+    callback toggle-record();
+    callback pause-resume-record();
+    callback stop-record();
+    callback clear-transcript();
+    callback select-language(string);
+    callback browse-audio-file();
+    callback open-history-item(string);
+    callback navigate-to(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // ROW 1: 4 KPI Cards
+        HorizontalLayout {
+            spacing: 12px;
+
+            StatCard {
+                horizontal-stretch: 1;
+                title: "Language";
+                value: root.active-language-name;
+                badge-text: root.language-mode-badge;
+                icon-glyph: "🎙";
+                accent: Theme.accent-cyan;
+                fill-ratio: 0.65;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "Total Transcriptions";
+                value: root.total-transcriptions-text;
+                icon-glyph: "▤";
+                accent: Theme.accent-purple;
+                fill-ratio: 0.45;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "Audio Processed";
+                value: root.audio-processed-text;
+                icon-glyph: "⛁";
+                accent: Theme.accent-blue-bright;
+                fill-ratio: 0.35;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "Avg Speed";
+                value: root.avg-speed-text;
+                icon-glyph: "⚡";
+                accent: Theme.accent-amber;
+                fill-ratio: 0.55;
+            }
+        }
+
+        // ROW 2: Live Voice Typing Hero (left) + Supported Languages & System Status (right)
+        HorizontalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            // Hero Card: Live Voice Typing
+            Rectangle {
+                horizontal-stretch: 2;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    // Header row
+                    HorizontalLayout {
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "≋"; color: Theme.accent-cyan; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                            Text { text: "Live Voice Typing"; color: Theme.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 14px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Rectangle {
+                                    width: 8px; height: 8px; border-radius: 4px;
+                                    y: (parent.height - self.height) / 2;
+                                    background: root.is-recording ? (root.is-paused ? Theme.accent-amber : Theme.accent-emerald) : Theme.text-muted;
+                                }
+                                Text {
+                                    text: root.is-recording ? (root.is-paused ? "Paused" : "Recording...") : "Idle";
+                                    color: root.is-recording ? Theme.text-primary : Theme.text-secondary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                text: root.recording-duration;
+                                color: Theme.text-primary;
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // Body: Left Mic Ring + Equalizer + Buttons | Right Live Transcript Box
+                    HorizontalLayout {
+                        spacing: 18px;
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            width: 215px;
+                            spacing: 12px;
+                            alignment: center;
+
+                            // Glowing Neon Cyan-to-Purple Mic Ring
+                            HorizontalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 138px;
+                                    height: 138px;
+                                    border-radius: 69px;
+                                    background: Theme.grad-ring;
+
+                                    mic-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.toggle-record(); }
+                                    }
+
+                                    Rectangle {
+                                        x: 6px; y: 6px;
+                                        width: 126px; height: 126px;
+                                        border-radius: 63px;
+                                        background: mic-ta.has-hover ? #132245 : #0D1833;
+
+                                        Text {
+                                            text: root.is-recording ? "🎙" : "🎤";
+                                            color: #FFFFFF;
+                                            font-size: 40px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            AudioVisualizer {
+                                levels: root.audio-levels;
+                                active: root.is-recording && !root.is-paused;
+                            }
+
+                            // 3 Action Buttons: Start/Pause | Stop | Clear
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: center;
+
+                                Rectangle {
+                                    height: 32px;
+                                    horizontal-stretch: 1;
+                                    border-radius: 8px;
+                                    background: p-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                                    p-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            if root.is-recording { root.pause-resume-record(); }
+                                            else { root.toggle-record(); }
+                                        }
+                                    }
+                                    Text {
+                                        text: !root.is-recording ? "▶ Start" : (root.is-paused ? "▶ Resume" : "⏸ Pause");
+                                        color: #FFFFFF;
+                                        font-size: 11.5px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 32px;
+                                    width: 60px;
+                                    border-radius: 8px;
+                                    background: s-ta.has-hover ? #5B1828 : Theme.accent-danger-bg;
+                                    border-width: 1px;
+                                    border-color: Theme.accent-danger.transparentize(0.4);
+                                    s-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.stop-record(); }
+                                    }
+                                    Text {
+                                        text: "■ Stop";
+                                        color: #FCA5A5;
+                                        font-size: 11.5px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 32px;
+                                    width: 58px;
+                                    border-radius: 8px;
+                                    background: c-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                                    border-width: 1px;
+                                    border-color: Theme.border-subtle;
+                                    c-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.clear-transcript(); }
+                                    }
+                                    Text {
+                                        text: "× Clear";
+                                        color: Theme.text-secondary;
+                                        font-size: 11.5px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Inset Live Transcript Display
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 8px;
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: Theme.radius-md;
+                                background: Theme.bg-inset;
+                                border-width: 1px;
+                                border-color: Theme.border-subtle;
+
+                                VerticalLayout {
+                                    padding: 16px;
+                                    spacing: 8px;
+                                    alignment: start;
+
+                                    if root.committed-transcript == "" && root.partial-transcript == "" : Text {
+                                        text: "Spoken words will appear here in real time using TinyASR offline inference. Select an installed language pack and press Start.";
+                                        color: Theme.text-muted;
+                                        font-size: 14px;
+                                        wrap: word-wrap;
+                                    }
+
+                                    if root.committed-transcript != "" : Text {
+                                        text: root.committed-transcript;
+                                        color: Theme.text-primary;
+                                        font-size: 15px;
+                                        font-weight: 500;
+                                        wrap: word-wrap;
+                                    }
+
+                                    if root.partial-transcript != "" : Text {
+                                        text: root.partial-transcript;
+                                        color: Theme.accent-cyan;
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: space-between;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text { text: "✓"; color: Theme.accent-emerald; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                    Text { text: root.live-status-line; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; overflow: elide; }
+                                }
+
+                                Rectangle {
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: ed-ta.has-hover ? Theme.bg-hover : transparent;
+                                    ed-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.navigate-to(3); }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 8px; padding-right: 8px;
+                                        Text { text: "Open in Editor →"; color: Theme.accent-blue-bright; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Right Column: Supported Languages + System Status
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 14px;
+
+                // Supported Languages Card
+                Rectangle {
+                    vertical-stretch: 3;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.bg-card;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: "🌐"; color: Theme.accent-cyan; font-size: 14px; vertical-alignment: center; }
+                                Text { text: "Supported Languages"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                height: 22px;
+                                m-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate-to(6); } }
+                                Text { text: "Manage →"; color: Theme.accent-blue-bright; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+
+                        // 3-column grid of verified TinyASR Indian & English languages
+                        VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for lang[idx] in root.languages : if idx < 3 : LanguageChip {
+                                    horizontal-stretch: 1;
+                                    label: lang.name;
+                                    selected: lang.selected;
+                                    installed: lang.installed;
+                                    clicked => { root.select-language(lang.code); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for lang[idx] in root.languages : if idx >= 3 && idx < 6 : LanguageChip {
+                                    horizontal-stretch: 1;
+                                    label: lang.name;
+                                    selected: lang.selected;
+                                    installed: lang.installed;
+                                    clicked => { root.select-language(lang.code); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for lang[idx] in root.languages : if idx >= 6 && idx < 9 : LanguageChip {
+                                    horizontal-stretch: 1;
+                                    label: lang.name;
+                                    selected: lang.selected;
+                                    installed: lang.installed;
+                                    clicked => { root.select-language(lang.code); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for lang[idx] in root.languages : if idx >= 9 && idx < 11 : LanguageChip {
+                                    horizontal-stretch: 1;
+                                    label: lang.name;
+                                    selected: lang.selected;
+                                    installed: lang.installed;
+                                    clicked => { root.select-language(lang.code); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                        }
+                    }
+                }
+
+                // System Status Card
+                Rectangle {
+                    vertical-stretch: 2;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.bg-card;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: "∿"; color: Theme.accent-cyan; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: "System Status"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                height: 22px;
+                                d-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate-to(8); } }
+                                Text { text: "Details →"; color: Theme.accent-blue-bright; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+
+                        // CPU
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "CPU Usage"; width: 92px; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                            Rectangle {
+                                horizontal-stretch: 1; height: 7px; border-radius: 3.5px; background: #14203B; y: (parent.height - self.height) / 2;
+                                Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.02, min(1.0, root.cpu-usage / 100.0)); border-radius: 3.5px; background: Theme.accent-cyan; }
+                            }
+                            Text { text: Math.round(root.cpu-usage) + "%"; width: 34px; color: Theme.text-primary; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        // Memory
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Memory Usage"; width: 92px; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                            Rectangle {
+                                horizontal-stretch: 1; height: 7px; border-radius: 3.5px; background: #14203B; y: (parent.height - self.height) / 2;
+                                Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.02, min(1.0, root.memory-usage / 100.0)); border-radius: 3.5px; background: Theme.accent-blue-bright; }
+                            }
+                            Text { text: Math.round(root.memory-usage) + "%"; width: 34px; color: Theme.text-primary; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
+                        // Disk
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "Disk Usage"; width: 92px; color: Theme.text-secondary; font-size: 12px; vertical-alignment: center; }
+                            Rectangle {
+                                horizontal-stretch: 1; height: 7px; border-radius: 3.5px; background: #14203B; y: (parent.height - self.height) / 2;
+                                Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.02, min(1.0, root.disk-usage / 100.0)); border-radius: 3.5px; background: Theme.accent-purple; }
+                            }
+                            Text { text: Math.round(root.disk-usage) + "%"; width: 34px; color: Theme.text-primary; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ROW 3: Audio Transcription Dropzone | Recent Transcriptions | Companion Banner
+        HorizontalLayout {
+            height: 176px;
+            spacing: 14px;
+
+            // Audio Transcription Dropzone Card
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "♫"; color: Theme.accent-blue-bright; font-size: 14px; vertical-alignment: center; }
+                        Text { text: "Audio Transcription"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-md;
+                        background: drop-ta.has-hover ? #101E3D : Theme.bg-inset;
+                        border-width: 1.5px;
+                        border-color: Theme.border-dashed;
+
+                        drop-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.browse-audio-file(); }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+
+                            Text { text: "📂"; color: Theme.accent-blue-bright; font-size: 24px; horizontal-alignment: center; }
+                            Text { text: "Drag & Drop Audio File Here"; color: Theme.text-primary; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; }
+                            Text { text: "or click to browse"; color: Theme.text-secondary; font-size: 11px; horizontal-alignment: center; }
+                            Text { text: "Supported: WAV, MP3, FLAC, OGG, M4A"; color: Theme.text-muted; font-size: 10px; horizontal-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Recent Transcriptions Card
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text { text: "↺"; color: Theme.accent-cyan; font-size: 14px; vertical-alignment: center; }
+                            Text { text: "Recent Transcriptions"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            height: 22px;
+                            va-ta := TouchArea { mouse-cursor: pointer; clicked => { root.navigate-to(4); } }
+                            Text { text: "View All →"; color: Theme.accent-blue-bright; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+
+                    if root.recent-history.length == 0 : EmptyState {
+                        vertical-stretch: 1;
+                        icon: "🎙";
+                        title: "No transcriptions yet";
+                        subtitle: "Start Live Voice Typing or transcribe an audio file.";
+                    }
+
+                    if root.recent-history.length > 0 : VerticalLayout {
+                        spacing: 6px;
+                        for row[idx] in root.recent-history : if idx < 3 : Rectangle {
+                            height: 38px;
+                            border-radius: 8px;
+                            background: row-ta.has-hover ? Theme.bg-hover : Theme.bg-inset;
+
+                            row-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-history-item(row.id); }
+                            }
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                alignment: space-between;
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        width: 24px; height: 24px; border-radius: 12px;
+                                        y: (parent.height - self.height) / 2;
+                                        background: idx == 0 ? Theme.accent-purple.transparentize(0.75)
+                                            : (idx == 1 ? Theme.accent-blue-bright.transparentize(0.75) : Theme.accent-emerald.transparentize(0.75));
+                                        Text {
+                                            text: row.source-type == "live" ? "🎙" : "♫";
+                                            color: Theme.text-primary;
+                                            font-size: 11px;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Text { text: row.title; color: Theme.text-primary; font-size: 12px; font-weight: 600; overflow: elide; }
+                                        Text { text: row.timestamp + " • " + row.language; color: Theme.text-muted; font-size: 10px; overflow: elide; }
+                                    }
+                                }
+
+                                Rectangle {
+                                    height: 20px;
+                                    border-radius: 10px;
+                                    background: Theme.bg-pill;
+                                    y: (parent.height - self.height) / 2;
+                                    HorizontalLayout {
+                                        padding-left: 8px; padding-right: 8px;
+                                        Text { text: row.duration-label; color: Theme.text-secondary; font-size: 10.5px; vertical-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Vaani Studio Companion Banner Card (matches bottom-right card in reference)
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.grad-banner;
+                border-width: 1px;
+                border-color: #2C3F7D;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 8px;
+                    alignment: center;
+
+                    Text {
+                        text: "Vaani Studio";
+                        color: #FFFFFF;
+                        font-size: 18px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        text: "Your Offline Voice Companion";
+                        color: #CBD5E1;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                    }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: 6px;
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 16px;
+                            background: exp-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                            exp-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.navigate-to(5); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 16px; padding-right: 16px;
+                                Text {
+                                    text: "Explore Models →";
+                                    color: #FFFFFF;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

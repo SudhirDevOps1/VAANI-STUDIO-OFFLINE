@@ -1,0 +1,82 @@
+import { Theme } from "../themes/tokens.slint";
+import { StatCard } from "../components/stat_card.slint";
+
+export component PerformancePage inherits Rectangle {
+    in property <float> cpu-usage: 0.0;
+    in property <float> memory-usage: 0.0;
+    in property <float> disk-usage: 0.0;
+    in property <string> process-ram-label: "— MiB";
+    in property <int> worker-threads: 4;
+    in property <bool> low-cpu-mode: false;
+    in property <int> beam-width: 4;
+
+    callback set-worker-threads(int);
+    callback toggle-low-cpu();
+    callback set-beam-width(int);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            StatCard { horizontal-stretch: 1; title: "System CPU"; value: Math.round(root.cpu-usage) + "%"; icon-glyph: "⚙"; accent: Theme.accent-cyan; fill-ratio: root.cpu-usage / 100.0; }
+            StatCard { horizontal-stretch: 1; title: "System RAM"; value: Math.round(root.memory-usage) + "%"; icon-glyph: "▤"; accent: Theme.accent-blue-bright; fill-ratio: root.memory-usage / 100.0; }
+            StatCard { horizontal-stretch: 1; title: "Process RSS"; value: root.process-ram-label; icon-glyph: "⬡"; accent: Theme.accent-purple; fill-ratio: 0.3; }
+            StatCard { horizontal-stretch: 1; title: "Disk Usage"; value: Math.round(root.disk-usage) + "%"; icon-glyph: "⛁"; accent: Theme.accent-emerald; fill-ratio: root.disk-usage / 100.0; }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 14px;
+                alignment: start;
+
+                Text { text: "CPU-Only Inference Tuning (TinyASR INT4 SIMD)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                Text { text: "TinyASR dispatches AVX-512 VNNI / AVX-VNNI / AVX2 / AVX kernels at runtime. Keep thread counts aligned with physical performance cores."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Inference Threads:"; width: 160px; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    for n in [1, 2, 4, 6, 8] : Rectangle {
+                        width: 44px; height: 32px; border-radius: 7px;
+                        background: root.worker-threads == n ? Theme.accent-blue : Theme.bg-pill;
+                        t-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-worker-threads(n); } }
+                        Text { text: n; color: #FFFFFF; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Second-Pass Beam:"; width: 160px; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    for b in [1, 4] : Rectangle {
+                        height: 32px; border-radius: 7px;
+                        background: root.beam-width == b ? Theme.accent-blue : Theme.bg-pill;
+                        b-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-beam-width(b); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: b == 1 ? "Beam 1 (Greedy / Fastest)" : "Beam 4 (Default Accuracy)"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Low-CPU Laptop Mode:"; width: 160px; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    Rectangle {
+                        height: 32px; border-radius: 7px;
+                        background: root.low-cpu-mode ? Theme.accent-emerald.transparentize(0.8) : Theme.bg-pill;
+                        border-width: 1px; border-color: root.low-cpu-mode ? Theme.accent-emerald : Theme.border-subtle;
+                        lc-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-low-cpu(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.low-cpu-mode ? "Enabled" : "Disabled"; color: root.low-cpu-mode ? Theme.accent-emerald : Theme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+            }
+        }
+    }
+}

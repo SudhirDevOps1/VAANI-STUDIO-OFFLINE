@@ -1,0 +1,219 @@
+import { Theme, LanguageOption, AudioDeviceItem } from "../themes/tokens.slint";
+import { AudioVisualizer } from "../components/audio_visualizer.slint";
+import { LanguageChip } from "../components/language_chip.slint";
+
+export component LiveTypingPage inherits Rectangle {
+    in property <bool> is-recording: false;
+    in property <bool> is-paused: false;
+    in property <bool> auto-detect-language: false;
+    in property <string> recording-duration: "00:00:00";
+    in property <string> active-language-name: "Hindi";
+    in property <string> active-device-name: "Default Microphone";
+    in property <string> committed-transcript: "";
+    in property <string> partial-transcript: "";
+    in property <string> live-status-line: "Ready";
+    in property <[float]> audio-levels: [];
+    in property <[LanguageOption]> languages: [];
+
+    callback toggle-record();
+    callback pause-resume-record();
+    callback stop-record();
+    callback clear-transcript();
+    callback copy-transcript();
+    callback save-transcript();
+    callback toggle-auto-detect();
+    callback select-language(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Top Control Bar
+        Rectangle {
+            height: 58px;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "Live Voice Typing"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
+                    Text { text: "Microphone: " + root.active-device-name + " • Language: " + root.active-language-name; color: Theme.text-secondary; font-size: 11.5px; }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    // Auto-detect toggle (TinyLID)
+                    Rectangle {
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        background: root.auto-detect-language ? Theme.accent-emerald.transparentize(0.82) : Theme.bg-pill;
+                        border-width: 1px;
+                        border-color: root.auto-detect-language ? Theme.accent-emerald : Theme.border-subtle;
+                        ad-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-auto-detect(); } }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            Text {
+                                text: root.auto-detect-language ? "Auto-Detect (TinyLID): ON" : "Auto-Detect (TinyLID): OFF";
+                                color: root.auto-detect-language ? Theme.accent-emerald : Theme.text-secondary;
+                                font-size: 11.5px; font-weight: 600; vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        background: cp-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                        border-width: 1px; border-color: Theme.border-subtle;
+                        cp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.copy-transcript(); } }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            Text { text: "Copy"; color: Theme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        background: sv-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                        sv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.save-transcript(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px;
+                            Text { text: "Save to History"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Split: Capture Deck (Left) + Full Transcript Stream (Right)
+        HorizontalLayout {
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            Rectangle {
+                width: 280px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+                    alignment: center;
+
+                    Text { text: root.recording-duration; color: Theme.text-primary; font-size: 26px; font-weight: 700; horizontal-alignment: center; }
+
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 154px; height: 154px; border-radius: 77px;
+                            background: Theme.grad-ring;
+                            m-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-record(); } }
+                            Rectangle {
+                                x: 7px; y: 7px; width: 140px; height: 140px; border-radius: 70px;
+                                background: m-ta.has-hover ? #132245 : #0C1732;
+                                Text { text: root.is-recording ? "🎙" : "🎤"; color: #FFFFFF; font-size: 46px; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    AudioVisualizer {
+                        levels: root.audio-levels;
+                        active: root.is-recording && !root.is-paused;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            height: 36px; horizontal-stretch: 1; border-radius: 8px;
+                            background: Theme.accent-blue;
+                            pr-ta := TouchArea { mouse-cursor: pointer; clicked => { if root.is-recording { root.pause-resume-record(); } else { root.toggle-record(); } } }
+                            Text { text: !root.is-recording ? "Start" : (root.is-paused ? "Resume" : "Pause"); color: #FFFFFF; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            height: 36px; width: 72px; border-radius: 8px;
+                            background: Theme.accent-danger-bg; border-width: 1px; border-color: Theme.accent-danger.transparentize(0.4);
+                            st-ta := TouchArea { mouse-cursor: pointer; clicked => { root.stop-record(); } }
+                            Text { text: "Stop"; color: #FCA5A5; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            height: 36px; width: 64px; border-radius: 8px;
+                            background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                            cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-transcript(); } }
+                            Text { text: "Clear"; color: Theme.text-secondary; font-size: 12.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    Text { text: root.live-status-line; color: Theme.text-secondary; font-size: 11.5px; horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+
+            // Right Live Transcript Surface
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text { text: "Live Transcript Stream"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: Theme.radius-md;
+                        background: Theme.bg-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        VerticalLayout {
+                            padding: 18px;
+                            spacing: 10px;
+                            alignment: start;
+
+                            if root.committed-transcript == "" && root.partial-transcript == "" : Text {
+                                text: "No speech captured yet. Click Start and speak naturally — TinyASR processes audio locally with Silero VAD and streaming + full-context second-pass decoding.";
+                                color: Theme.text-muted;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+
+                            if root.committed-transcript != "" : Text {
+                                text: root.committed-transcript;
+                                color: Theme.text-primary;
+                                font-size: 16px;
+                                wrap: word-wrap;
+                            }
+
+                            if root.partial-transcript != "" : Text {
+                                text: root.partial-transcript;
+                                color: Theme.accent-cyan;
+                                font-size: 16px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

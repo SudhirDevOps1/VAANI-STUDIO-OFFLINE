@@ -1,0 +1,81 @@
+import { Theme, AudioDeviceItem } from "../themes/tokens.slint";
+
+export component AudioSettingsPage inherits Rectangle {
+    in property <[AudioDeviceItem]> devices: [];
+    in property <string> selected-device-id: "";
+    in property <bool> ffmpeg-available: false;
+    callback select-device(string);
+    callback refresh-devices();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        Rectangle {
+            height: 58px;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px;
+                alignment: space-between;
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "Audio Capture & Decoding Settings"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                    Text { text: "WASAPI / CPAL live input (resampled to 16 kHz mono f32) • Symphonia built-in decoder • FFmpeg fallback: " + (root.ffmpeg-available ? "Detected" : "Not found in PATH"); color: Theme.text-secondary; font-size: 11.5px; }
+                }
+                Rectangle {
+                    height: 32px; y: (parent.height - self.height) / 2; border-radius: 8px; background: Theme.accent-blue;
+                    rf-ta := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-devices(); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Refresh Devices"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+
+                Text { text: "Available Input Microphones"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+
+                for dev in root.devices : Rectangle {
+                    height: 52px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-inset;
+                    border-width: 1px;
+                    border-color: dev.id == root.selected-device-id ? Theme.accent-blue : Theme.border-subtle;
+
+                    HorizontalLayout {
+                        padding-left: 14px; padding-right: 14px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: dev.name + (dev.is-default ? " (System Default)" : ""); color: Theme.text-primary; font-size: 13px; font-weight: 600; }
+                            Text { text: dev.sample-rate + " • " + dev.channels + " ch"; color: Theme.text-secondary; font-size: 11px; }
+                        }
+
+                        Rectangle {
+                            height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px;
+                            background: dev.id == root.selected-device-id ? Theme.accent-blue : Theme.bg-pill;
+                            sd-ta := TouchArea { mouse-cursor: pointer; clicked => { root.select-device(dev.id); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: dev.id == root.selected-device-id ? "Selected ✓" : "Use Device"; color: #FFFFFF; font-size: 11.5px; vertical-alignment: center; } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

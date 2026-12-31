@@ -1,0 +1,45 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component LanguageChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> installed: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 8px;
+    background: root.selected ? Theme.accent-blue
+        : (touch.has-hover ? Theme.bg-hover : Theme.bg-pill);
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent-blue-bright
+        : (root.installed ? #28467A : Theme.border-subtle);
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: root.selected ? #FFFFFF : (root.installed ? Theme.text-primary : Theme.text-secondary);
+            font-size: 12px;
+            font-weight: root.selected ? 700 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.selected : Text {
+            text: "✓";
+            color: #FFFFFF;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}

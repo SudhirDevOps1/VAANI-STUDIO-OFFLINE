@@ -1,0 +1,80 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component SettingsPage inherits Rectangle {
+    in property <bool> start-with-windows: false;
+    in property <bool> minimize-to-tray: true;
+    in property <bool> enable-paragraphing: true;
+    in property <string> data-directory: "";
+    callback toggle-start-with-windows();
+    callback toggle-minimize-to-tray();
+    callback toggle-paragraphing();
+    callback clear-all-history();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 16px;
+                alignment: start;
+
+                Text { text: "Application & Privacy Settings"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
+                Text { text: "All transcripts, audio metadata, and TinyASR weights stay strictly on your local Windows machine. No cloud APIs, no telemetry, no account required."; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Launch Vaani Studio on Windows startup (HKCU Run)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    Rectangle {
+                        height: 30px; border-radius: 7px;
+                        background: root.start-with-windows ? Theme.accent-blue : Theme.bg-pill;
+                        sw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-start-with-windows(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.start-with-windows ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Minimize to Windows System Tray on close"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    Rectangle {
+                        height: 30px; border-radius: 7px;
+                        background: root.minimize-to-tray ? Theme.accent-blue : Theme.bg-pill;
+                        tr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-minimize-to-tray(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.minimize-to-tray ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Automatic Paragraph Formatting via TinyPar (when installed)"; color: Theme.text-primary; font-size: 13px; vertical-alignment: center; }
+                    Rectangle {
+                        height: 30px; border-radius: 7px;
+                        background: root.enable-paragraphing ? Theme.accent-blue : Theme.bg-pill;
+                        pg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-paragraphing(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.enable-paragraphing ? "ON" : "OFF"; color: #FFFFFF; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                Text { text: "Local Storage Directory: " + root.data-directory; color: Theme.text-muted; font-size: 11.5px; }
+
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 34px; border-radius: 8px; background: Theme.accent-danger-bg; border-width: 1px; border-color: Theme.accent-danger;
+                        cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clear-all-history(); } }
+                        HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Delete All Local Transcription History"; color: #FCA5A5; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+            }
+        }
+    }
+}

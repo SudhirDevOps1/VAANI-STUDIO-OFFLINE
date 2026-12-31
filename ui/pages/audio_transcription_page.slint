@@ -1,0 +1,127 @@
+import { Theme, AudioJobRow } from "../themes/tokens.slint";
+import { EmptyState } from "../components/empty_state.slint";
+
+export component AudioTranscriptionPage inherits Rectangle {
+    in property <[AudioJobRow]> jobs: [];
+    in property <bool> is-processing: false;
+    callback browse-files();
+    callback cancel-batch();
+    callback open-job-in-editor(string);
+    callback export-job(string, string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        // Dropzone Banner
+        Rectangle {
+            height: 150px;
+            border-radius: Theme.radius-lg;
+            background: drop-ta.has-hover ? #101E3D : Theme.bg-card;
+            border-width: 1.5px;
+            border-color: Theme.border-dashed;
+
+            drop-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.browse-files(); }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text { text: "♫"; color: Theme.accent-cyan; font-size: 28px; horizontal-alignment: center; }
+                Text { text: "Audio Transcription Studio — Click to Select Audio Files (Batch Supported)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
+                Text { text: "Decoded locally via Symphonia (WAV, MP3, FLAC, OGG, M4A) with optional FFmpeg fallback • Resampled to 16 kHz mono for TinyASR"; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: center; }
+            }
+        }
+
+        // Batch Queue Header
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Transcription Queue (" + root.jobs.length + ")"; color: Theme.text-primary; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+            if root.is-processing : Rectangle {
+                height: 30px; border-radius: 8px; background: Theme.accent-danger-bg; border-width: 1px; border-color: Theme.accent-danger;
+                cn-ta := TouchArea { mouse-cursor: pointer; clicked => { root.cancel-batch(); } }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    Text { text: "Cancel Processing"; color: #FCA5A5; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Queue List
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            if root.jobs.length == 0 : EmptyState {
+                icon: "📂";
+                title: "No audio files queued";
+                subtitle: "Add WAV, MP3, FLAC, OGG, or M4A recordings to transcribe offline with word-level timestamps.";
+                action-label: "Browse Audio Files";
+                action-clicked => { root.browse-files(); }
+            }
+
+            if root.jobs.length > 0 : VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: start;
+
+                for job in root.jobs : Rectangle {
+                    height: 68px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-inset;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: job.filename; color: Theme.text-primary; font-size: 13px; font-weight: 600; overflow: elide; }
+                                Text { text: job.format + " • " + job.duration-label; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+                            }
+
+                            Rectangle {
+                                height: 6px; border-radius: 3px; background: #14203B;
+                                Rectangle { x: 0; y: 0; height: parent.height; width: parent.width * max(0.0, min(1.0, job.progress)); border-radius: 3px; background: Theme.accent-blue-bright; }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+
+                            Text { text: job.status; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+
+                            Rectangle {
+                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.bg-pill;
+                                ed-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-job-in-editor(job.id); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Edit"; color: Theme.text-primary; font-size: 11.5px; vertical-alignment: center; } }
+                            }
+
+                            Rectangle {
+                                height: 28px; y: (parent.height - self.height) / 2; border-radius: 6px; background: Theme.accent-blue;
+                                ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-job(job.id, "srt"); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Export SRT"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

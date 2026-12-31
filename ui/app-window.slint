@@ -1,0 +1,285 @@
+import { Theme, LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem } from "themes/tokens.slint";
+import { TopBar } from "components/top_bar.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { DashboardPage } from "pages/dashboard_page.slint";
+import { LiveTypingPage } from "pages/live_typing_page.slint";
+import { AudioTranscriptionPage } from "pages/audio_transcription_page.slint";
+import { TranscriptEditorPage } from "pages/transcript_editor_page.slint";
+import { HistoryPage } from "pages/history_page.slint";
+import { ModelLibraryPage } from "pages/model_library_page.slint";
+import { LanguageManagementPage } from "pages/language_management_page.slint";
+import { AudioSettingsPage } from "pages/audio_settings_page.slint";
+import { PerformancePage } from "pages/performance_page.slint";
+import { SettingsPage } from "pages/settings_page.slint";
+import { AboutPage } from "pages/about_page.slint";
+
+export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
+
+export component AppWindow inherits Window {
+    title: "Vaani Studio — Offline AI Speech to Text";
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 1024px;
+    min-height: 640px;
+    background: Theme.bg-window;
+
+    // Navigation & Shell State
+    in-out property <int> active-page: 0;
+    in property <string> engine-status: "Powered by TinyASR • 100% Offline";
+    in property <bool> model-ready: false;
+    in property <string> sidebar-status: "Ready";
+
+    // Dashboard & Live Voice Typing State
+    in property <string> active-language-name: "Hindi";
+    in property <string> language-mode-badge: "Manual";
+    in property <string> total-transcriptions-text: "0";
+    in property <string> audio-processed-text: "0 B";
+    in property <string> avg-speed-text: "— WPM";
+    in property <bool> is-recording: false;
+    in property <bool> is-paused: false;
+    in property <bool> auto-detect-language: false;
+    in property <string> recording-duration: "00:00:00";
+    in property <string> committed-transcript: "";
+    in property <string> partial-transcript: "";
+    in property <string> live-status-line: "Ready — install a TinyASR language pack to begin";
+    in property <[float]> audio-levels: [0.05, 0.08, 0.05, 0.12, 0.06, 0.09, 0.14, 0.07, 0.10, 0.06, 0.08, 0.05];
+
+    // Lists & Collections
+    in property <[LanguageOption]> languages: [];
+    in property <[HistoryRow]> recent-history: [];
+    in property <[HistoryRow]> history-items: [];
+    in property <[ModelEntry]> model-entries: [];
+    in property <[AudioJobRow]> audio-jobs: [];
+    in property <[AudioDeviceItem]> audio-devices: [];
+
+    // Editor State
+    in-out property <string> editor-title: "Untitled Transcript";
+    in-out property <string> editor-text: "";
+    in property <string> editor-metadata: "Language: — • Words: 0";
+    in property <string> editor-notice: "";
+
+    // System / Performance / Settings State
+    in property <float> cpu-usage: 0.0;
+    in property <float> memory-usage: 0.0;
+    in property <float> disk-usage: 0.0;
+    in property <string> process-ram-label: "— MiB";
+    in property <int> worker-threads: 4;
+    in property <bool> low-cpu-mode: false;
+    in property <int> beam-width: 4;
+    in property <string> storage-usage-label: "0 MiB used";
+    in property <string> active-device-id: "";
+    in property <string> active-device-name: "Default Microphone";
+    in property <bool> ffmpeg-available: false;
+    in property <bool> is-batch-processing: false;
+    in property <bool> start-with-windows: false;
+    in property <bool> minimize-to-tray: true;
+    in property <bool> enable-paragraphing: true;
+    in property <string> data-directory: "";
+    in property <string> tinyasr-api-version: "v10";
+
+    // Callbacks bound to Rust AppController
+    callback toggle-record();
+    callback pause-resume-record();
+    callback stop-record();
+    callback clear-transcript();
+    callback copy-transcript();
+    callback save-live-transcript();
+    callback toggle-auto-detect();
+    callback select-language(string);
+    callback browse-audio-files();
+    callback cancel-batch();
+    callback open-job-in-editor(string);
+    callback export-job(string, string);
+    callback editor-save(string);
+    callback editor-copy-all();
+    callback editor-undo();
+    callback editor-redo();
+    callback editor-replace-all(string, string);
+    callback editor-export(string);
+    callback history-search(string);
+    callback history-open(string);
+    callback history-delete(string);
+    callback database-backup();
+    callback database-restore();
+    callback model-download(string);
+    callback model-activate(string);
+    callback model-verify(string);
+    callback model-remove(string);
+    callback select-audio-device(string);
+    callback refresh-audio-devices();
+    callback set-worker-threads(int);
+    callback toggle-low-cpu();
+    callback set-beam-width(int);
+    callback toggle-start-with-windows();
+    callback toggle-minimize-to-tray();
+    callback toggle-paragraphing();
+    callback clear-all-history();
+    callback window-minimize();
+    callback window-toggle-maximize();
+    callback window-close();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        TopBar {
+            engine-status: root.engine-status;
+            model-ready: root.model-ready;
+            open-settings => { root.active-page = 9; }
+            open-models => { root.active-page = 5; }
+            minimize-window => { root.window-minimize(); }
+            toggle-maximize => { root.window-toggle-maximize(); }
+            close-window => { root.window-close(); }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            Sidebar {
+                active-page <=> root.active-page;
+                status-label: root.sidebar-status;
+                is-recording: root.is-recording;
+                open-models => { root.active-page = 5; }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.bg-window;
+
+                if root.active-page == 0 : DashboardPage {
+                    active-language-name: root.active-language-name;
+                    language-mode-badge: root.language-mode-badge;
+                    total-transcriptions-text: root.total-transcriptions-text;
+                    audio-processed-text: root.audio-processed-text;
+                    avg-speed-text: root.avg-speed-text;
+                    is-recording: root.is-recording;
+                    is-paused: root.is-paused;
+                    recording-duration: root.recording-duration;
+                    committed-transcript: root.committed-transcript;
+                    partial-transcript: root.partial-transcript;
+                    live-status-line: root.live-status-line;
+                    audio-levels: root.audio-levels;
+                    languages: root.languages;
+                    cpu-usage: root.cpu-usage;
+                    memory-usage: root.memory-usage;
+                    disk-usage: root.disk-usage;
+                    recent-history: root.recent-history;
+                    toggle-record => { root.toggle-record(); }
+                    pause-resume-record => { root.pause-resume-record(); }
+                    stop-record => { root.stop-record(); }
+                    clear-transcript => { root.clear-transcript(); }
+                    select-language(c) => { root.select-language(c); }
+                    browse-audio-file => { root.browse-audio-files(); }
+                    open-history-item(id) => { root.history-open(id); }
+                    navigate-to(p) => { root.active-page = p; }
+                }
+
+                if root.active-page == 1 : LiveTypingPage {
+                    is-recording: root.is-recording;
+                    is-paused: root.is-paused;
+                    auto-detect-language: root.auto-detect-language;
+                    recording-duration: root.recording-duration;
+                    active-language-name: root.active-language-name;
+                    active-device-name: root.active-device-name;
+                    committed-transcript: root.committed-transcript;
+                    partial-transcript: root.partial-transcript;
+                    live-status-line: root.live-status-line;
+                    audio-levels: root.audio-levels;
+                    languages: root.languages;
+                    toggle-record => { root.toggle-record(); }
+                    pause-resume-record => { root.pause-resume-record(); }
+                    stop-record => { root.stop-record(); }
+                    clear-transcript => { root.clear-transcript(); }
+                    copy-transcript => { root.copy-transcript(); }
+                    save-transcript => { root.save-live-transcript(); }
+                    toggle-auto-detect => { root.toggle-auto-detect(); }
+                    select-language(c) => { root.select-language(c); }
+                }
+
+                if root.active-page == 2 : AudioTranscriptionPage {
+                    jobs: root.audio-jobs;
+                    is-processing: root.is-batch-processing;
+                    browse-files => { root.browse-audio-files(); }
+                    cancel-batch => { root.cancel-batch(); }
+                    open-job-in-editor(id) => { root.open-job-in-editor(id); }
+                    export-job(id, fmt) => { root.export-job(id, fmt); }
+                }
+
+                if root.active-page == 3 : TranscriptEditorPage {
+                    document-title <=> root.editor-title;
+                    transcript-text <=> root.editor-text;
+                    metadata-line: root.editor-metadata;
+                    editor-notice: root.editor-notice;
+                    save-changes(t) => { root.editor-save(t); }
+                    copy-all => { root.editor-copy-all(); }
+                    undo => { root.editor-undo(); }
+                    redo => { root.editor-redo(); }
+                    replace-all(f, r) => { root.editor-replace-all(f, r); }
+                    export-as(fmt) => { root.editor-export(fmt); }
+                }
+
+                if root.active-page == 4 : HistoryPage {
+                    items: root.history-items;
+                    search-changed(q) => { root.history-search(q); }
+                    open-item(id) => { root.history-open(id); }
+                    delete-item(id) => { root.history-delete(id); }
+                    backup-database => { root.database-backup(); }
+                    restore-database => { root.database-restore(); }
+                }
+
+                if root.active-page == 5 : ModelLibraryPage {
+                    models: root.model-entries;
+                    storage-usage-label: root.storage-usage-label;
+                    download-model(id) => { root.model-download(id); }
+                    activate-model(id) => { root.model-activate(id); }
+                    verify-model(id) => { root.model-verify(id); }
+                    remove-model(id) => { root.model-remove(id); }
+                }
+
+                if root.active-page == 6 : LanguageManagementPage {
+                    languages: root.languages;
+                    auto-detect-enabled: root.auto-detect-language;
+                    select-language(c) => { root.select-language(c); }
+                    toggle-auto-detect => { root.toggle-auto-detect(); }
+                    open-model-library => { root.active-page = 5; }
+                }
+
+                if root.active-page == 7 : AudioSettingsPage {
+                    devices: root.audio-devices;
+                    selected-device-id: root.active-device-id;
+                    ffmpeg-available: root.ffmpeg-available;
+                    select-device(id) => { root.select-audio-device(id); }
+                    refresh-devices => { root.refresh-audio-devices(); }
+                }
+
+                if root.active-page == 8 : PerformancePage {
+                    cpu-usage: root.cpu-usage;
+                    memory-usage: root.memory-usage;
+                    disk-usage: root.disk-usage;
+                    process-ram-label: root.process-ram-label;
+                    worker-threads: root.worker-threads;
+                    low-cpu-mode: root.low-cpu-mode;
+                    beam-width: root.beam-width;
+                    set-worker-threads(n) => { root.set-worker-threads(n); }
+                    toggle-low-cpu => { root.toggle-low-cpu(); }
+                    set-beam-width(b) => { root.set-beam-width(b); }
+                }
+
+                if root.active-page == 9 : SettingsPage {
+                    start-with-windows: root.start-with-windows;
+                    minimize-to-tray: root.minimize-to-tray;
+                    enable-paragraphing: root.enable-paragraphing;
+                    data-directory: root.data-directory;
+                    toggle-start-with-windows => { root.toggle-start-with-windows(); }
+                    toggle-minimize-to-tray => { root.toggle-minimize-to-tray(); }
+                    toggle-paragraphing => { root.toggle-paragraphing(); }
+                    clear-all-history => { root.clear-all-history(); }
+                }
+
+                if root.active-page == 10 : AboutPage {
+                    tinyasr-api-version: root.tinyasr-api-version;
+                }
+            }
+        }
+    }
+}

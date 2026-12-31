@@ -1,0 +1,69 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component EmptyState inherits Rectangle {
+    in property <string> icon: "○";
+    in property <string> title: "No data yet";
+    in property <string> subtitle: "";
+    in property <string> action-label: "";
+    callback action-clicked();
+
+    border-radius: Theme.radius-md;
+    background: Theme.bg-inset;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 8px;
+        alignment: center;
+
+        Text {
+            text: root.icon;
+            color: Theme.accent-cyan;
+            font-size: 24px;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: 14px;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+
+        if root.subtitle != "" : Text {
+            text: root.subtitle;
+            color: Theme.text-secondary;
+            font-size: 12px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        if root.action-label != "" : HorizontalLayout {
+            alignment: center;
+            padding-top: 6px;
+
+            Rectangle {
+                height: 32px;
+                border-radius: 8px;
+                background: btn-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                btn-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.action-clicked(); }
+                }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    Text {
+                        text: root.action-label;
+                        color: #FFFFFF;
+                        font-size: 12px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

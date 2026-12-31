@@ -1,0 +1,36 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component StatusBadge inherits Rectangle {
+    in property <string> label: "100% Offline";
+    in property <color> dot-color: Theme.accent-emerald;
+    in property <color> text-color: Theme.accent-emerald;
+
+    height: 30px;
+    border-radius: 15px;
+    background: #0F1A34;
+    border-width: 1px;
+    border-color: #1F3460;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+
+        Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: root.dot-color;
+            y: (parent.height - self.height) / 2;
+        }
+
+        Text {
+            text: root.label;
+            color: root.text-color;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}

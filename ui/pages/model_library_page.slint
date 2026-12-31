@@ -1,0 +1,119 @@
+import { Theme, ModelEntry } from "../themes/tokens.slint";
+
+export component ModelLibraryPage inherits Rectangle {
+    in property <[ModelEntry]> models: [];
+    in property <string> storage-usage-label: "0 MiB used";
+    in property <string> model-dir-label: "";
+    callback download-model(string);
+    callback activate-model(string);
+    callback verify-model(string);
+    callback remove-model(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        Rectangle {
+            height: 60px;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 16px; padding-right: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "TinyASR Model Library (Official HuggingFace TelegramMessenger/TinyASR)"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; }
+                    Text { text: "Models are never downloaded automatically. Download Silero VAD + your preferred INT4 language pack (~30–39 MB each)."; color: Theme.text-secondary; font-size: 11.5px; }
+                }
+
+                Text { text: root.storage-usage-label; color: Theme.accent-cyan; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                alignment: start;
+
+                for m in root.models : Rectangle {
+                    height: 66px;
+                    border-radius: Theme.radius-md;
+                    background: Theme.bg-inset;
+                    border-width: 1px;
+                    border-color: m.active ? Theme.accent-blue : Theme.border-subtle;
+
+                    HorizontalLayout {
+                        padding-left: 14px; padding-right: 14px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 3px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: m.name; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+                                Text { text: m.size-label; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                if m.required-core : Text { text: "REQUIRED CORE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                            }
+                            Text { text: m.languages + " • " + m.filename + " • " + m.status-text; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+
+                            if !m.installed && !m.downloading : Rectangle {
+                                height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px; background: Theme.accent-blue;
+                                dl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.download-model(m.id); } }
+                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Download"; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+
+                            if m.downloading : Text {
+                                text: "Downloading " + Math.round(m.progress * 100.0) + "%";
+                                color: Theme.accent-cyan;
+                                font-size: 12px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+
+                            if m.installed : Rectangle {
+                                height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
+                                background: m.active ? Theme.accent-emerald.transparentize(0.8) : Theme.bg-pill;
+                                border-width: 1px; border-color: m.active ? Theme.accent-emerald : Theme.border-accent;
+                                ac-ta := TouchArea { mouse-cursor: pointer; clicked => { root.activate-model(m.id); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: m.active ? "Active" : "Load"; color: m.active ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+
+                            if m.installed : Rectangle {
+                                height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px; background: Theme.bg-pill;
+                                vr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.verify-model(m.id); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Verify"; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; } }
+                            }
+
+                            if m.installed : Rectangle {
+                                height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px; background: Theme.accent-danger-bg;
+                                rm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.remove-model(m.id); } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Remove"; color: #FCA5A5; font-size: 11.5px; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

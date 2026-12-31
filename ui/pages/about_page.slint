@@ -1,0 +1,43 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component AboutPage inherits Rectangle {
+    in property <string> app-version: "0.1.0";
+    in property <string> tinyasr-api-version: "v10";
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 24px;
+                spacing: 12px;
+                alignment: start;
+
+                Text { text: "Vaani Studio v" + root.app-version; color: Theme.text-primary; font-size: 22px; font-weight: 700; }
+                Text { text: "Native Offline AI Speech Recognition & Voice Workspace for Windows 10 & 11"; color: Theme.accent-cyan; font-size: 13.5px; font-weight: 600; }
+
+                Text {
+                    text: "Built in Rust with Slint UI, local SQLite storage, CPAL audio capture, Symphonia audio decoding, and genuine TinyASR (" + root.tinyasr-api-version + ") + TinyLID + Silero VAD offline inference.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+
+                Text { text: "Open-Source Engine & Licenses"; color: Theme.text-primary; font-size: 14px; font-weight: 700; }
+                Text { text: "• TinyASR & TinyLID: Apache-2.0 (github.com/dkaraush/tinyasr • huggingface.co/TelegramMessenger/TinyASR)"; color: Theme.text-secondary; font-size: 12px; wrap: word-wrap; }
+                Text { text: "• Silero VAD: MIT License (bundled ONNX speech activity detector)"; color: Theme.text-secondary; font-size: 12px; }
+                Text { text: "• Slint Native UI Toolkit: GPL-3.0 / Royalty-Free Desktop License"; color: Theme.text-secondary; font-size: 12px; }
+                Text { text: "• Language Accuracy Notice: Only officially verified TinyASR languages are enabled. Unverified dialects such as Bhojpuri are not claimed without independent evaluation."; color: Theme.text-muted; font-size: 11.5px; wrap: word-wrap; }
+            }
+        }
+    }
+}

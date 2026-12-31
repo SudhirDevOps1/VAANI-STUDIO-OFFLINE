@@ -1,0 +1,177 @@
+import { Theme } from "../themes/tokens.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 10px;
+    background: root.active ? Theme.grad-nav-active
+        : (ta.has-hover ? Theme.bg-hover : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        alignment: start;
+
+        Text {
+            text: root.icon;
+            color: root.active ? #FFFFFF : Theme.text-secondary;
+            font-size: 14px;
+            width: 18px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.label;
+            color: root.active ? #FFFFFF : Theme.text-secondary;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <int> active-page: 0;
+    in property <string> status-label: "Ready";
+    in property <bool> is-recording: false;
+    callback open-models();
+
+    width: Theme.sidebar-width;
+    background: Theme.bg-sidebar;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+
+        NavItem { icon: "⌂"; label: "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }
+        NavItem { icon: "🎙"; label: "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
+        NavItem { icon: "♫"; label: "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
+        NavItem { icon: "✎"; label: "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
+        NavItem { icon: "↺"; label: "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
+        NavItem { icon: "⬡"; label: "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
+        NavItem { icon: "🌐"; label: "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }
+        NavItem { icon: "🎚"; label: "Audio Settings"; active: root.active-page == 7; clicked => { root.active-page = 7; } }
+        NavItem { icon: "▊"; label: "Performance"; active: root.active-page == 8; clicked => { root.active-page = 8; } }
+        NavItem { icon: "⚙"; label: "App Settings"; active: root.active-page == 9; clicked => { root.active-page = 9; } }
+        NavItem { icon: "ⓘ"; label: "About"; active: root.active-page == 10; clicked => { root.active-page = 10; } }
+
+        Rectangle { vertical-stretch: 1; }
+
+        // Privacy / Local Experience Card (matches bottom-left card in reference)
+        Rectangle {
+            height: 112px;
+            border-radius: Theme.radius-lg;
+            background: @linear-gradient(160deg, #13193B 0%, #1C1642 100%);
+            border-width: 1px;
+            border-color: #35296E;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 6px;
+                alignment: center;
+
+                Text {
+                    text: "♛";
+                    color: Theme.accent-purple;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Local AI Workspace";
+                    color: Theme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Fast • Private • Offline";
+                    color: Theme.text-secondary;
+                    font-size: 10.5px;
+                    horizontal-alignment: center;
+                }
+
+                Rectangle {
+                    height: 28px;
+                    border-radius: 8px;
+                    background: Theme.grad-purple-btn;
+
+                    cta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-models(); }
+                    }
+
+                    Text {
+                        text: "Manage Models";
+                        color: #FFFFFF;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Bottom Ready Status Strip
+        Rectangle {
+            height: 34px;
+            border-radius: 8px;
+            background: Theme.bg-inset;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 7px;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        y: (parent.height - self.height) / 2;
+                        background: root.is-recording ? Theme.accent-danger : Theme.accent-emerald;
+                    }
+                    Text {
+                        text: root.status-label;
+                        color: root.is-recording ? Theme.accent-danger : Theme.accent-emerald;
+                        font-size: 11.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Text {
+                    text: "▂▄▆";
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // Right border hairline
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border-subtle;
+    }
+}

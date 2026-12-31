@@ -1,0 +1,112 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component StatCard inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <string> badge-text: "";
+    in property <string> icon-glyph: "●";
+    in property <color> accent: Theme.accent-cyan;
+    in property <float> fill-ratio: 0.0;
+
+    height: 92px;
+    border-radius: Theme.radius-lg;
+    background: Theme.bg-card;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    clip: true;
+
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 10px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            Rectangle {
+                width: 40px;
+                height: 40px;
+                border-radius: 20px;
+                background: root.accent.transparentize(0.84);
+                border-width: 1px;
+                border-color: root.accent.transparentize(0.55);
+
+                Text {
+                    text: root.icon-glyph;
+                    color: root.accent;
+                    font-size: 17px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            VerticalLayout {
+                spacing: 3px;
+                alignment: center;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: root.title;
+                    color: Theme.text-secondary;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    Text {
+                        text: root.value;
+                        color: Theme.text-primary;
+                        font-size: 20px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    if root.badge-text != "" : Rectangle {
+                        height: 20px;
+                        border-radius: 10px;
+                        background: Theme.accent-emerald.transparentize(0.82);
+                        border-width: 1px;
+                        border-color: Theme.accent-emerald.transparentize(0.55);
+                        y: (parent.height - self.height) / 2;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: root.badge-text;
+                                color: Theme.accent-emerald;
+                                font-size: 10px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Subtle metric progress / accent bar at card bottom
+        Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: #14203B;
+
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: parent.height;
+                width: parent.width * max(0.04, min(1.0, root.fill-ratio));
+                border-radius: 2px;
+                background: root.accent;
+            }
+        }
+    }
+}

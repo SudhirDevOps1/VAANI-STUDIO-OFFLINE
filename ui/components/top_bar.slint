@@ -1,0 +1,173 @@
+import { Theme } from "../themes/tokens.slint";
+import { StatusBadge } from "status_badge.slint";
+
+export component TopBar inherits Rectangle {
+    in property <string> engine-status: "Powered by TinyASR • 100% Offline";
+    in property <bool> model-ready: false;
+    callback open-settings();
+    callback open-models();
+    callback minimize-window();
+    callback toggle-maximize();
+    callback close-window();
+
+    height: Theme.topbar-height;
+    background: Theme.bg-window;
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: space-between;
+
+        // Brand Mark (matches reference top-left)
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: Theme.grad-ring;
+                y: (parent.height - self.height) / 2;
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    x: 3px;
+                    y: 3px;
+                    border-radius: 8px;
+                    background: #0B1226;
+
+                    Text {
+                        text: "≋";
+                        color: Theme.accent-cyan;
+                        font-size: 18px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+
+                Text {
+                    text: "Vaani Studio";
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    text: "Offline AI Speech to Text";
+                    color: Theme.text-secondary;
+                    font-size: 10.5px;
+                    font-weight: 500;
+                }
+            }
+        }
+
+        // Center Offline Status Pill
+        HorizontalLayout {
+            alignment: center;
+            StatusBadge {
+                y: (parent.height - self.height) / 2;
+                label: root.engine-status;
+                dot-color: root.model-ready ? Theme.accent-emerald : Theme.accent-amber;
+                text-color: root.model-ready ? Theme.accent-emerald : Theme.text-primary;
+            }
+        }
+
+        // Right Actions + Window Controls
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 8px;
+                background: mdl-ta.has-hover ? Theme.bg-hover : transparent;
+                mdl-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.open-models(); }
+                }
+                Text {
+                    text: "⬇";
+                    color: Theme.text-secondary;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 8px;
+                background: set-ta.has-hover ? Theme.bg-hover : transparent;
+                set-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.open-settings(); }
+                }
+                Text {
+                    text: "⚙";
+                    color: Theme.text-secondary;
+                    font-size: 15px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle {
+                width: 1px;
+                height: 18px;
+                y: (parent.height - self.height) / 2;
+                background: Theme.border-subtle;
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 6px;
+                background: min-ta.has-hover ? Theme.bg-hover : transparent;
+                min-ta := TouchArea { clicked => { root.minimize-window(); } }
+                Text { text: "—"; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 6px;
+                background: max-ta.has-hover ? Theme.bg-hover : transparent;
+                max-ta := TouchArea { clicked => { root.toggle-maximize(); } }
+                Text { text: "□"; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+
+            Rectangle {
+                width: 30px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 6px;
+                background: cls-ta.has-hover ? #7F1D1D : transparent;
+                cls-ta := TouchArea { clicked => { root.close-window(); } }
+                Text { text: "×"; color: Theme.text-primary; font-size: 15px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+
+    // Hairline bottom divider
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        width: parent.width;
+        background: Theme.border-subtle;
+    }
+}

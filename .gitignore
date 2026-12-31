@@ -1,0 +1,6 @@
+/target
+/dist
+Cargo.lock
+*.db
+*.db-wal
+*.db-shm

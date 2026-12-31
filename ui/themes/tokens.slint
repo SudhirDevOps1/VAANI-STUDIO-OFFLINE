@@ -1,0 +1,110 @@
+export global Theme {
+    // Core Deep Navy / Dark Blue Surfaces (from Vaani Studio reference)
+    out property <color> bg-window: #070B18;
+    out property <color> bg-sidebar: #0A1021;
+    out property <color> bg-card: #0E162B;
+    out property <color> bg-card-elevated: #121D38;
+    out property <color> bg-inset: #091022;
+    out property <color> bg-pill: #13203E;
+    out property <color> bg-hover: #17274B;
+
+    // Fine Borders
+    out property <color> border-subtle: #1A2849;
+    out property <color> border-accent: #274073;
+    out property <color> border-dashed: #243C6E;
+
+    // Accents
+    out property <color> accent-blue: #1D6FF2;
+    out property <color> accent-blue-bright: #3B82F6;
+    out property <color> accent-cyan: #22D3EE;
+    out property <color> accent-purple: #8B5CF6;
+    out property <color> accent-purple-deep: #6D28D9;
+    out property <color> accent-emerald: #22C55E;
+    out property <color> accent-amber: #F59E0B;
+    out property <color> accent-danger: #EF4444;
+    out property <color> accent-danger-bg: #3B121F;
+
+    // Typography Colors
+    out property <color> text-primary: #F8FAFC;
+    out property <color> text-secondary: #94A3B8;
+    out property <color> text-muted: #64748B;
+
+    // Spacing System (8px base)
+    out property <length> space-1: 4px;
+    out property <length> space-2: 8px;
+    out property <length> space-3: 12px;
+    out property <length> space-4: 16px;
+    out property <length> space-5: 20px;
+    out property <length> space-6: 24px;
+
+    // Radii
+    out property <length> radius-sm: 8px;
+    out property <length> radius-md: 12px;
+    out property <length> radius-lg: 14px;
+    out property <length> radius-xl: 18px;
+    out property <length> radius-pill: 20px;
+
+    // Layout Proportions (from reference)
+    out property <length> sidebar-width: 212px;
+    out property <length> topbar-height: 56px;
+
+    // Gradients
+    out property <brush> grad-nav-active: @linear-gradient(90deg, #1E6BF1 0%, #1B3F8B 100%);
+    out property <brush> grad-primary-btn: @linear-gradient(90deg, #2563EB 0%, #3B82F6 100%);
+    out property <brush> grad-purple-btn: @linear-gradient(90deg, #6366F1 0%, #8B5CF6 100%);
+    out property <brush> grad-ring: @linear-gradient(135deg, #22D3EE 0%, #3B82F6 50%, #A855F7 100%);
+    out property <brush> grad-banner: @linear-gradient(135deg, #0D1B44 0%, #182357 55%, #2B1E5C 100%);
+}
+
+export struct LanguageOption {
+    code: string,
+    name: string,
+    native-name: string,
+    pack-id: string,
+    installed: bool,
+    selected: bool,
+    wer-note: string,
+}
+
+export struct HistoryRow {
+    id: string,
+    title: string,
+    timestamp: string,
+    duration-label: string,
+    language: string,
+    source-type: string,
+    preview: string,
+    word-count: int,
+}
+
+export struct ModelEntry {
+    id: string,
+    name: string,
+    languages: string,
+    size-label: string,
+    filename: string,
+    installed: bool,
+    active: bool,
+    downloading: bool,
+    progress: float,
+    status-text: string,
+    required-core: bool,
+}
+
+export struct AudioJobRow {
+    id: string,
+    filename: string,
+    format: string,
+    duration-label: string,
+    status: string,
+    progress: float,
+    transcript-preview: string,
+}
+
+export struct AudioDeviceItem {
+    id: string,
+    name: string,
+    sample-rate: string,
+    channels: int,
+    is-default: bool,
+}

@@ -1,0 +1,23 @@
+import { Theme } from "../themes/tokens.slint";
+
+export component AudioVisualizer inherits Rectangle {
+    in property <[float]> levels: [0.05, 0.08, 0.05, 0.12, 0.06, 0.09, 0.14, 0.07, 0.10, 0.06, 0.08, 0.05];
+    in property <bool> active: false;
+
+    height: 28px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: center;
+
+        for level[idx] in root.levels : Rectangle {
+            width: 5px;
+            height: max(4px, min(26px, 26px * (root.active ? level : 0.12)));
+            y: parent.height - self.height;
+            border-radius: 2.5px;
+            background: idx < 4 ? Theme.accent-emerald
+                : (idx < 8 ? Theme.accent-cyan : Theme.accent-blue-bright);
+        }
+    }
+}

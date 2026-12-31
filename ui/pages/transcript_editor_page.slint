@@ -1,0 +1,148 @@
+import { Theme } from "../themes/tokens.slint";
+import { TextEdit, LineEdit } from "std-widgets.slint";
+
+export component TranscriptEditorPage inherits Rectangle {
+    in-out property <string> document-title: "Untitled Transcript";
+    in-out property <string> transcript-text: "";
+    in-out property <string> find-query: "";
+    in-out property <string> replace-query: "";
+    in property <string> metadata-line: "Language: — • Words: 0 • Source: Local";
+    in property <string> editor-notice: "";
+
+    callback save-changes(string);
+    callback copy-all();
+    callback undo();
+    callback redo();
+    callback replace-all(string, string);
+    callback export-as(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        // Toolbar
+        Rectangle {
+            height: 54px;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: root.document-title; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                    Text { text: root.metadata-line; color: Theme.text-secondary; font-size: 11px; }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    for item in [
+                        { label: "Undo", id: "undo" },
+                        { label: "Redo", id: "redo" },
+                        { label: "Copy All", id: "copy" },
+                        { label: "TXT", id: "txt" },
+                        { label: "SRT", id: "srt" },
+                        { label: "VTT", id: "vtt" },
+                        { label: "MD", id: "md" },
+                        { label: "JSON", id: "json" },
+                    ] : Rectangle {
+                        height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
+                        background: tb-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                        border-width: 1px; border-color: Theme.border-subtle;
+                        tb-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if item.id == "undo" { root.undo(); }
+                                else if item.id == "redo" { root.redo(); }
+                                else if item.id == "copy" { root.copy-all(); }
+                                else { root.export-as(item.id); }
+                            }
+                        }
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px;
+                            Text { text: item.label; color: Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
+                        background: Theme.accent-blue;
+                        sv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.save-changes(root.transcript-text); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px;
+                            Text { text: "Save"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Find & Replace Bar
+        Rectangle {
+            height: 46px;
+            border-radius: Theme.radius-md;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px;
+                spacing: 8px;
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Find text...";
+                    text <=> root.find-query;
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Replace with...";
+                    text <=> root.replace-query;
+                }
+                Rectangle {
+                    height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px; background: Theme.bg-pill;
+                    border-width: 1px; border-color: Theme.border-accent;
+                    rp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.replace-all(root.find-query, root.replace-query); } }
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text { text: "Replace All"; color: Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        // Main Editor Area
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-inset;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                TextEdit {
+                    vertical-stretch: 1;
+                    text <=> root.transcript-text;
+                    font-size: 15px;
+                }
+
+                if root.editor-notice != "" : Text {
+                    text: root.editor-notice;
+                    color: Theme.accent-emerald;
+                    font-size: 11.5px;
+                }
+            }
+        }
+    }
+}
