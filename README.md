@@ -1,49 +1,88 @@
-# Vaani Studio
+<div align="center">
+  <img src="assets/vaani-studio.png" alt="Vaani Studio Logo" width="112" height="112" />
+  <h1>Vaani Studio</h1>
+  <p><strong>Native Offline AI Speech Recognition &amp; Voice Workspace for Windows 10 &amp; 11</strong></p>
+  <p>Powered by <strong>Rust</strong> · <strong>Slint UI</strong> · <strong>TinyASR (API v10)</strong> · <strong>TinyLID</strong> · <strong>Silero VAD</strong> · <strong>SQLite</strong></p>
 
-**Native Offline AI Speech Recognition & Voice Workspace for Windows 10 & 11**
+  <p>
+    <a href="https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest">
+      <img src="https://img.shields.io/github/v/release/SudhirDevOps1/VAANI-STUDIO-OFFLINE?style=for-the-badge&color=2563EB" alt="Latest Release" />
+    </a>
+    <a href="https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/actions/workflows/windows-ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/SudhirDevOps1/VAANI-STUDIO-OFFLINE/windows-ci.yml?style=for-the-badge&label=Windows%20CI" alt="Windows CI" />
+    </a>
+    <a href="https://sudhirdevops1.github.io/VAANI-STUDIO-OFFLINE/">
+      <img src="https://img.shields.io/badge/Live%20Showcase-GitHub%20Pages-8B5CF6?style=for-the-badge" alt="Showcase Site" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-Apache--2.0-22C55E?style=for-the-badge" alt="License" />
+    </a>
+  </p>
 
-Built in **Rust** with **Slint** native desktop UI, local **SQLite** storage, **CPAL** microphone capture, **Symphonia** audio decoding, and genuine **TinyASR (API v10)** + **TinyLID** + **Silero VAD** offline inference.
+  <p>
+    <a href="https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest"><strong>⬇ Download Windows Setup (.exe)</strong></a>
+    &nbsp;·&nbsp;
+    <a href="https://sudhirdevops1.github.io/VAANI-STUDIO-OFFLINE/"><strong>🌐 View Product Showcase</strong></a>
+    &nbsp;·&nbsp;
+    <a href="docs/ARCHITECTURE.md"><strong>📐 Architecture Docs</strong></a>
+  </p>
+</div>
 
-- Official TinyASR Engine: https://github.com/dkaraush/tinyasr (Apache-2.0)
-- Official TinyASR Models: https://huggingface.co/TelegramMessenger/TinyASR
+---
 
-## Key Capabilities
+<div align="center">
+  <img src="assets/dashboard-preview.png" alt="Vaani Studio Offline Transcription Dashboard" width="92%" />
+</div>
 
-- **100% Offline Inference**: Zero cloud speech APIs, zero mandatory accounts, zero telemetry.
-- **11-Screen Native Desktop UI**: Dashboard, Live Voice Typing, Audio Transcription Studio, Transcript Editor, Transcription History, Model Library, Language Management, Audio Settings, Performance Monitor, Application Settings, and About.
-- **Verified Multilingual Support**: Hindi (`hi`), English (`en`), Punjabi (`pa`), Bengali (`bn`), Marathi (`mr`), Gujarati (`gu`), Tamil (`ta`), Telugu (`te`), Kannada (`kn`), Malayalam (`ml`), and Urdu (`ur`) mapped to official `TelegramMessenger/TinyASR` `.tzf.gz` packs. Unverified dialects (such as Bhojpuri) are not advertised or enabled.
-- **Explicit Model Management**: Models are never bundled in the installer or downloaded automatically without user consent. Download `silero_vad.onnx.gz` + your desired INT4 language packs (~31–39 MB each) inside **Model Manager**; Vaani Studio decompresses `.gz` to uncompressed `.tzf`/`.onnx`/`.bin` and verifies integrity locally.
-- **SQLite Persistence**: 6 indexed tables (`transcription_history`, `audio_files`, `installed_models`, `language_preferences`, `application_settings`, `processing_sessions`) with WAL mode, backup, restore, and full-text search.
+---
 
-## Building on Windows 10 / 11
+## Why Vaani Studio?
 
-### Prerequisites
-1. **Rust Toolchain** (`>= 1.95`, Edition 2024) with `x86_64-pc-windows-msvc` target (`rustup.rs`)
-2. **Visual Studio Build Tools** (Desktop development with C++)
-3. *(Optional)* **Inno Setup 6** to build the Windows `.exe` installer
-4. *(Optional)* **FFmpeg** in `PATH` as a fallback for uncommon audio containers beyond Symphonia's built-in WAV/MP3/FLAC/OGG/M4A support
+- **100% Offline & Private:** Zero cloud APIs, zero API keys, zero mandatory accounts, zero telemetry. Every audio frame is processed locally on your CPU using quantized INT4 SIMD kernels.
+- **Native Windows Performance:** Written in Rust + Slint (not Electron), keeping RAM usage compact and CPU inference fast on everyday laptops.
+- **11 Verified Indian & English Languages:** Hindi (`hi`), English (`en`), Punjabi (`pa`), Bengali (`bn`), Marathi (`mr`), Gujarati (`gu`), Tamil (`ta`), Telugu (`te`), Kannada (`kn`), Malayalam (`ml`), and Urdu (`ur`) — strictly mapped to verified official `TelegramMessenger/TinyASR` packs.
+- **Complete 11-Screen Workspace:** Overview Dashboard, Live Voice Typing, Audio Transcription Studio (WAV/MP3/FLAC/OGG/M4A batch), Transcript Editor (Find/Replace, Undo/Redo, TXT/SRT/VTT/MD/JSON export), Transcription History (SQLite FTS + Backup/Restore), Model Library, Language Settings, Audio Settings, Performance Monitor, App Settings, and About.
 
-### Build, Test & Benchmark
+---
+
+## Understanding the Models (What to Download)
+
+Vaani Studio **never bundles large models in the installer** and **never downloads anything automatically without your consent**. Inside **Model Manager**, you can click **Quick Setup (VAD + Hindi + English)** or pick individual packs:
+
+| Model | Role | Required? | Download Size | Languages / Purpose |
+| :--- | :--- | :---: | :---: | :--- |
+| **Silero VAD** (`silero_vad.onnx`) | Speech Detector | **Required** | 1.94 MB | Separates speech from silence & noise (auto-loaded by TinyASR) |
+| **TinyLID** (`tinylid.bin`) | Language Auto-Detector | Optional | 3.88 MB | Automatically detects which of 78 languages is spoken |
+| **TinyPar** (`tinypar.tpar`) | Smart Paragraphing | Optional | 715 kB | Inserts automatic line & paragraph breaks for long recordings |
+| **Indo-Aryan Core** (`hi-mr-ur.tzf`) | ASR Speech Pack | Pick needed | 31.8 MB | **Hindi** (10.4% WER), **Marathi** (18.2% WER), **Urdu** (13.1% WER) |
+| **English Pack** (`en-ru-uk.tzf`) | ASR Speech Pack | Pick needed | 33.4 MB | **English** (7.8% WER), Russian, Ukrainian |
+| **Bengali Pack** (`bn.tzf`) | ASR Speech Pack | Pick needed | 35.8 MB | **Bengali** (14.4% WER) |
+| **South Asian Multi** (`gu-bn-pa-si-or-as.tzf`) | ASR Speech Pack | Pick needed | 38.3 MB | **Punjabi** (16.6%), **Gujarati** (17.6%), Bengali, Odia, Assamese, Sinhala |
+| **Dravidian Pack** (`ta-te-kn-ml.tzf`) | ASR Speech Pack | Pick needed | 38.7 MB | **Tamil** (25.0%), **Telugu** (21.2%), **Kannada** (19.0%), **Malayalam** (18.7%) |
+
+> **Accuracy Transparency:** WER figures above are from TinyASR's published FLEURS benchmark table. Unverified dialects (such as Bhojpuri) are intentionally not advertised or enabled without independent evaluation.
+
+---
+
+## Quick Start (Windows 10 / 11)
+
+1. Download **`VaaniStudio-Setup-0.3.0-x64.exe`** from [GitHub Releases](https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest) and run the installer.
+2. Open **Vaani Studio** → go to **Model Manager** → click **Quick Setup (VAD + Hindi + English)** (or download your preferred regional pack).
+3. Return to **Dashboard** or **Live Voice Typing**, pick your language, and press **Start** — or drop any WAV/MP3/FLAC/OGG/M4A file into **Audio Transcription**.
+
+---
+
+## Building from Source (Windows x86_64 MSVC)
+
 ```powershell
-# Run automated tests
+# Prerequisites: Rust >= 1.95 (Edition 2024), Visual Studio Build Tools (C++), optional Inno Setup 6
 cargo test --all-targets
-
-# Run Criterion audio pipeline benchmarks
-cargo bench
-
-# Build optimized Windows release executable
 cargo build --release --target x86_64-pc-windows-msvc
-# Output: target\x86_64-pc-windows-msvc\release\vaani-studio.exe
-
-# Build Windows Installer (Inno Setup 6)
 iscc installer\vaani-studio.iss
-# Output: dist\VaaniStudio-Setup-0.1.0-x64.exe
 ```
 
-## Windows CI
-Push to `main` or open a Pull Request to trigger `.github/workflows/windows-ci.yml`, which runs `cargo fmt`, `cargo clippy`, `cargo test`, builds the `x86_64-pc-windows-msvc` release `.exe`, and packages the Inno Setup installer as a downloadable GitHub Actions artifact.
-
-## Documented Limitations & Unsupported Features
-- **Single-language per recognition pass**: TinyASR API v10 requires exactly one language code per `Session` or file pass; mixed code-switched multi-language decoding within a single pass is not supported by upstream TinyASR. Enable **TinyLID Auto-Detect** to identify the primary spoken language prior to decoding.
-- **No fabricated benchmarks**: Real-time factor (RTF) and memory usage vary by CPU SIMD level (`AVX-512 VNNI`, `AVX2`, `AVX`). Run `cargo bench` and observe the live **Performance Monitor** page on your target Windows laptop.
-- **Audio playback scrubbing**: Basic local PCM playback is implemented in `src/audio/playback.rs`; frame-accurate waveform click-to-seek synchronization in the Slint editor is planned for v0.2.
+## Open-Source Credits & Licenses
+- **TinyASR & TinyLID:** Apache-2.0 ([github.com/dkaraush/tinyasr](https://github.com/dkaraush/tinyasr) · [HuggingFace](https://huggingface.co/TelegramMessenger/TinyASR))
+- **Silero VAD:** MIT License
+- **Slint UI Toolkit:** GPL-3.0 / Royalty-Free Desktop License
+- **Vaani Studio:** Apache-2.0 License

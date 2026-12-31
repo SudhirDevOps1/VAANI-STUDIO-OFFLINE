@@ -17,6 +17,7 @@ export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
 
 export component AppWindow inherits Window {
     title: "Vaani Studio — Offline AI Speech to Text";
+    icon: @image-url("../assets/vaani-studio.png");
     preferred-width: 1320px;
     preferred-height: 780px;
     min-width: 1024px;
@@ -100,6 +101,7 @@ export component AppWindow inherits Window {
     callback model-activate(string);
     callback model-verify(string);
     callback model-remove(string);
+    callback quick-setup-models();
     callback select-audio-device(string);
     callback refresh-audio-devices();
     callback set-worker-threads(int);
@@ -225,6 +227,7 @@ export component AppWindow inherits Window {
                     activate-model(id) => { root.model-activate(id); }
                     verify-model(id) => { root.model-verify(id); }
                     remove-model(id) => { root.model-remove(id); }
+                    quick-setup-models => { root.quick-setup-models(); }
                 }
 
                 if root.active-page == 6 : LanguageManagementPage {

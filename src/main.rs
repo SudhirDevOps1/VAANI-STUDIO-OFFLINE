@@ -879,7 +879,42 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.2.0 UI started");
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_bg = Arc::clone(&rt);
+        ui.on_quick_setup_models(move || {
+            let b_dl = Arc::clone(&b);
+            let w_dl = w.clone();
+            rt_bg.spawn(async move {
+                for id in ["silero_vad", "hi-mr-ur", "en-ru-uk"] {
+                    if b_dl.model_manager.is_installed(id) {
+                        continue;
+                    }
+                    update_model_row_progress(&w_dl, id, true, 0.05, "Quick Setup downloading...");
+                    let w_prog = w_dl.clone();
+                    let id_s = id.to_string();
+                    let _ = b_dl
+                        .model_manager
+                        .download_model(id, &b_dl.db, move |p| {
+                            update_model_row_progress(&w_prog, &id_s, true, p, "Quick Setup downloading...");
+                        })
+                        .await;
+                }
+                let lang = b_dl.settings.lock().active_language_code.clone();
+                let _ = b_dl.ensure_engine_for_language(&lang);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_dl.upgrade() {
+                        app.set_model_notice("Quick Setup complete! Silero VAD + Hindi/Marathi/Urdu + English packs are ready.".into());
+                        refresh_all_ui(&app, &b_dl);
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.3.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

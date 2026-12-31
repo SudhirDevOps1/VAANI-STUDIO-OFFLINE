@@ -9,6 +9,7 @@ export component ModelLibraryPage inherits Rectangle {
     callback activate-model(string);
     callback verify-model(string);
     callback remove-model(string);
+    callback quick-setup-models();
 
     background: transparent;
 
@@ -16,8 +17,9 @@ export component ModelLibraryPage inherits Rectangle {
         padding: 16px;
         spacing: 12px;
 
+        // Top Header + 1-Click Recommended Starter Pack
         Rectangle {
-            height: 64px;
+            height: 82px;
             border-radius: Theme.radius-lg;
             background: Theme.bg-card;
             border-width: 1px;
@@ -26,16 +28,34 @@ export component ModelLibraryPage inherits Rectangle {
             HorizontalLayout {
                 padding-left: 16px; padding-right: 16px;
                 alignment: space-between;
-                spacing: 12px;
+                spacing: 14px;
 
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
+                    spacing: 4px;
                     Text { text: "TinyASR Model Library (Official HuggingFace TelegramMessenger/TinyASR)"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
-                    Text { text: root.model-notice != "" ? root.model-notice : "Models are never downloaded automatically. Download Silero VAD + your preferred INT4 language pack (~30–39 MB each)."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
+                    Text { text: root.model-notice != "" ? root.model-notice : "How it works: Install Silero VAD (required speech detector) + any Language Pack below. TinyLID & TinyPar are optional add-ons."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
+                    Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; }
                 }
 
-                Text { text: root.storage-usage-label; color: Theme.accent-cyan; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+                Rectangle {
+                    height: 36px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 9px;
+                    background: qs-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue;
+                    qs-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.quick-setup-models(); }
+                    }
+                    HorizontalLayout {
+                        padding-left: 14px; padding-right: 14px;
+                        spacing: 6px;
+                        alignment: center;
+                        Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                        Text { text: "Quick Setup (VAD + Hindi + English)"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
             }
         }
 
@@ -57,7 +77,7 @@ export component ModelLibraryPage inherits Rectangle {
                     alignment: start;
 
                     for m in root.models : Rectangle {
-                        height: 68px;
+                        height: 74px;
                         border-radius: Theme.radius-md;
                         background: Theme.bg-inset;
                         border-width: 1px;
@@ -71,15 +91,16 @@ export component ModelLibraryPage inherits Rectangle {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
-                                spacing: 3px;
+                                spacing: 4px;
 
                                 HorizontalLayout {
                                     spacing: 8px;
                                     Text { text: m.name; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; overflow: elide; }
                                     Text { text: m.size-label; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
-                                    if m.required-core : Text { text: "REQUIRED CORE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                    if m.required-core : Text { text: "REQUIRED ENGINE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
                                 }
-                                Text { text: m.languages + " • " + m.filename + " • " + m.status-text; color: Theme.text-secondary; font-size: 11px; overflow: elide; }
+                                Text { text: m.languages; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
+                                Text { text: m.filename + " • " + m.status-text; color: Theme.text-muted; font-size: 10.5px; overflow: elide; }
                             }
 
                             HorizontalLayout {
@@ -99,12 +120,20 @@ export component ModelLibraryPage inherits Rectangle {
                                     vertical-alignment: center;
                                 }
 
-                                if m.installed : Rectangle {
+                                // Show Auto-Loaded badge for core helpers (silero_vad / tinylid / tinypar), Load/Active button for ASR packs
+                                if m.installed && (m.id == "silero_vad" || m.id == "tinylid" || m.id == "tinypar") : Rectangle {
+                                    height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
+                                    background: Theme.accent-emerald.transparentize(0.84);
+                                    border-width: 1px; border-color: Theme.accent-emerald.transparentize(0.5);
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Auto-Loaded"; color: Theme.accent-emerald; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                                }
+
+                                if m.installed && m.id != "silero_vad" && m.id != "tinylid" && m.id != "tinypar" : Rectangle {
                                     height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
                                     background: m.active ? Theme.accent-emerald.transparentize(0.8) : Theme.bg-pill;
                                     border-width: 1px; border-color: m.active ? Theme.accent-emerald : Theme.border-accent;
                                     ac-ta := TouchArea { mouse-cursor: pointer; clicked => { root.activate-model(m.id); } }
-                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: m.active ? "Active" : "Load"; color: m.active ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: m.active ? "Active" : "Load Pack"; color: m.active ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
                                 }
 
                                 if m.installed : Rectangle {
