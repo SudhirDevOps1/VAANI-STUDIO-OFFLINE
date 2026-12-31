@@ -364,43 +364,26 @@ export component DashboardPage inherits Rectangle {
                             spacing: 6px;
                             HorizontalLayout {
                                 spacing: 6px;
-                                for lang[idx] in root.languages : if idx < 3 : LanguageChip {
-                                    horizontal-stretch: 1;
-                                    label: lang.name;
-                                    selected: lang.selected;
-                                    installed: lang.installed;
-                                    clicked => { root.select-language(lang.code); }
-                                }
+                                if root.languages.length > 0 : LanguageChip { horizontal-stretch: 1; label: root.languages[0].name; selected: root.languages[0].selected; installed: root.languages[0].installed; clicked => { root.select-language(root.languages[0].code); } }
+                                if root.languages.length > 1 : LanguageChip { horizontal-stretch: 1; label: root.languages[1].name; selected: root.languages[1].selected; installed: root.languages[1].installed; clicked => { root.select-language(root.languages[1].code); } }
+                                if root.languages.length > 2 : LanguageChip { horizontal-stretch: 1; label: root.languages[2].name; selected: root.languages[2].selected; installed: root.languages[2].installed; clicked => { root.select-language(root.languages[2].code); } }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                for lang[idx] in root.languages : if idx >= 3 && idx < 6 : LanguageChip {
-                                    horizontal-stretch: 1;
-                                    label: lang.name;
-                                    selected: lang.selected;
-                                    installed: lang.installed;
-                                    clicked => { root.select-language(lang.code); }
-                                }
+                                if root.languages.length > 3 : LanguageChip { horizontal-stretch: 1; label: root.languages[3].name; selected: root.languages[3].selected; installed: root.languages[3].installed; clicked => { root.select-language(root.languages[3].code); } }
+                                if root.languages.length > 4 : LanguageChip { horizontal-stretch: 1; label: root.languages[4].name; selected: root.languages[4].selected; installed: root.languages[4].installed; clicked => { root.select-language(root.languages[4].code); } }
+                                if root.languages.length > 5 : LanguageChip { horizontal-stretch: 1; label: root.languages[5].name; selected: root.languages[5].selected; installed: root.languages[5].installed; clicked => { root.select-language(root.languages[5].code); } }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                for lang[idx] in root.languages : if idx >= 6 && idx < 9 : LanguageChip {
-                                    horizontal-stretch: 1;
-                                    label: lang.name;
-                                    selected: lang.selected;
-                                    installed: lang.installed;
-                                    clicked => { root.select-language(lang.code); }
-                                }
+                                if root.languages.length > 6 : LanguageChip { horizontal-stretch: 1; label: root.languages[6].name; selected: root.languages[6].selected; installed: root.languages[6].installed; clicked => { root.select-language(root.languages[6].code); } }
+                                if root.languages.length > 7 : LanguageChip { horizontal-stretch: 1; label: root.languages[7].name; selected: root.languages[7].selected; installed: root.languages[7].installed; clicked => { root.select-language(root.languages[7].code); } }
+                                if root.languages.length > 8 : LanguageChip { horizontal-stretch: 1; label: root.languages[8].name; selected: root.languages[8].selected; installed: root.languages[8].installed; clicked => { root.select-language(root.languages[8].code); } }
                             }
                             HorizontalLayout {
                                 spacing: 6px;
-                                for lang[idx] in root.languages : if idx >= 9 && idx < 11 : LanguageChip {
-                                    horizontal-stretch: 1;
-                                    label: lang.name;
-                                    selected: lang.selected;
-                                    installed: lang.installed;
-                                    clicked => { root.select-language(lang.code); }
-                                }
+                                if root.languages.length > 9 : LanguageChip { horizontal-stretch: 1; label: root.languages[9].name; selected: root.languages[9].selected; installed: root.languages[9].installed; clicked => { root.select-language(root.languages[9].code); } }
+                                if root.languages.length > 10 : LanguageChip { horizontal-stretch: 1; label: root.languages[10].name; selected: root.languages[10].selected; installed: root.languages[10].installed; clicked => { root.select-language(root.languages[10].code); } }
                                 Rectangle { horizontal-stretch: 1; }
                             }
                         }
@@ -553,7 +536,7 @@ export component DashboardPage inherits Rectangle {
 
                     if root.recent-history.length > 0 : VerticalLayout {
                         spacing: 6px;
-                        for row[idx] in root.recent-history : if idx < 3 : Rectangle {
+                        for row[idx] in root.recent-history : Rectangle {
                             height: 38px;
                             border-radius: 8px;
                             background: row-ta.has-hover ? Theme.bg-hover : Theme.bg-inset;
