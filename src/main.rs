@@ -659,24 +659,32 @@ fn main() -> anyhow::Result<()> {
                     }
                     format!("Activated Piper voice '{}' in TTS Voice Studio!", item.display_name)
                 }
-                Some(item) if item.kind == ModelKind::WhisperCpp || item.kind == ModelKind::Translate => {
-                    app.set_translate_engine(if item.id == "indic-chat-mt-small" { 2 } else { 1 });
-                    app.set_active_page(13);
+                Some(item) if item.kind == ModelKind::Translate => {
+                    if let Some(app) = w.upgrade() {
+                        app.set_translate_engine(if item.id == "indic-chat-mt-small" { 2 } else { 1 });
+                        app.set_active_page(13);
+                    }
                     format!("Activated offline translator '{}' in Translate Studio!", item.display_name)
                 }
-                ModelKind::IndicTts => {
-                    app.set_active_page(11);
-                    format!("Downloaded '{}' — ready in local models folder!", item.display_name)
-                }
-                ModelKind::IndicStt => {
-                    app.set_active_page(2);
-                    format!("Downloaded '{}' — ready in local models folder!", item.display_name)
-                }
-                ModelKind::Vosk => {
+                Some(item) if item.kind == ModelKind::IndicTts => {
                     if let Some(app) = w.upgrade() {
-                        app.set_active_page(12);
+                        app.set_active_page(11);
                     }
-                    format!("Opened Media Studio — click Whisper.cpp or Vosk Hindi to transcribe with '{}'.", item.display_name)
+                    format!("Downloaded '{}' locally — ready in TTS Voice Studio!", item.display_name)
+                }
+                Some(item) if item.kind == ModelKind::WhisperCpp => {
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_engine(1);
+                        app.set_active_page(2);
+                    }
+                    format!("Opened Audio Transcription with Whisper.cpp '{}'!", item.display_name)
+                }
+                Some(item) if item.kind == ModelKind::Vosk || item.kind == ModelKind::IndicStt => {
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_engine(2);
+                        app.set_active_page(2);
+                    }
+                    format!("Opened Audio Transcription with '{}'!", item.display_name)
                 }
                 Some(_) => format!("Core helper '{id}' is loaded automatically when needed."),
                 None => format!("Unknown model '{id}'."),

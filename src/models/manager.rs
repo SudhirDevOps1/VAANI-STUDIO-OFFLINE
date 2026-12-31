@@ -254,7 +254,7 @@ impl ModelManager {
                 let json_ok = self.models_dir.join(format!("{}.json", item.local_filename)).exists();
                 Ok(meta.len() > 1_000_000 && json_ok)
             }
-            ModelKind::Vosk => Ok(path.is_dir()),
+            ModelKind::Vosk | ModelKind::IndicTts | ModelKind::IndicStt | ModelKind::Translate => Ok(path.is_dir()),
         }
     }
 
