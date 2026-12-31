@@ -7,6 +7,11 @@ export component TtsStudioPage inherits Rectangle {
     in-out property <int> tts-engine: 0;
     in property <[string]> local-voices: ["System Default Voice"];
     in-out property <int> selected-voice-index: 0;
+    in property <[string]> piper-voices: [
+        "Priyamvada (Hindi Female)",
+        "Pratham (Hindi Male)",
+    ];
+    in-out property <int> selected-piper-voice: 0;
     in property <[string]> edge-voices: [
         "Hindi Female (Swara Neural)",
         "Hindi Male (Madhur Neural)",
@@ -21,13 +26,15 @@ export component TtsStudioPage inherits Rectangle {
     ];
     in-out property <int> selected-edge-voice: 0;
     in property <bool> piper-engine-installed: false;
+    in property <bool> piper-installing: false;
     in property <string> active-piper-voice: "No Piper voice downloaded yet";
     in-out property <int> speech-rate: 0;
     in property <string> tts-status: "Choose an engine below and click Speak Aloud or Save Audio.";
     in property <bool> is-speaking: false;
 
-    callback speak-now(string, int, int, int, int);
-    callback export-audio(string, int, int, int, int);
+    callback speak-now(string, int, int, int, int, int);
+    callback stop-speaking();
+    callback export-audio(string, int, int, int, int, int);
     callback install-piper-engine();
     callback open-model-manager();
 
@@ -93,7 +100,7 @@ export component TtsStudioPage inherits Rectangle {
                         alignment: space-between;
 
                         Text {
-                            text: "Active Piper Voice: " + root.active-piper-voice + " • Engine: " + (root.piper-engine-installed ? "Installed ✓" : "Not installed");
+                            text: "Installed Voice: " + root.active-piper-voice + " • Engine: " + (root.piper-engine-installed ? "Ready ✓" : (root.piper-installing ? "Installing..." : "Not installed"));
                             color: root.piper-engine-installed ? Theme.accent-emerald : Theme.accent-amber;
                             font-size: 12px; font-weight: 600; vertical-alignment: center;
                         }
@@ -101,9 +108,21 @@ export component TtsStudioPage inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             if !root.piper-engine-installed : Rectangle {
-                                height: 30px; border-radius: 7px; background: Theme.accent-blue;
-                                ip-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-piper-engine(); } }
-                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Piper Engine (22 MB)"; color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
+                                height: 30px; border-radius: 7px;
+                                background: root.piper-installing ? Theme.bg-pill : Theme.accent-blue;
+                                ip-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if !root.piper-installing { root.install-piper-engine(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px; padding-right: 12px;
+                                    Text {
+                                        text: root.piper-installing ? "Downloading Piper..." : "Install Piper Engine (22 MB)";
+                                        color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center;
+                                    }
+                                }
                             }
                             Rectangle {
                                 height: 30px; border-radius: 7px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-accent;
@@ -148,9 +167,20 @@ export component TtsStudioPage inherits Rectangle {
                         }
                     }
 
+                    if root.tts-engine == 1 : HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Piper Voice:"; width: 100px; color: Theme.text-secondary; font-size: 12.5px; vertical-alignment: center; }
+                        for pv[idx] in root.piper-voices : Rectangle {
+                            height: 30px; border-radius: 7px;
+                            background: root.selected-piper-voice == idx ? Theme.accent-blue : Theme.bg-pill;
+                            pv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-piper-voice = idx; } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: pv; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                        }
+                    }
+
                     if root.tts-engine == 2 : VerticalLayout {
                         spacing: 6px;
-                        Text { text: "Edge Neural Voices (Free Microsoft Neural Hindi & Indian Languages):"; color: Theme.text-secondary; font-size: 12px; }
+                        Text { text: "Edge Neural Voices (Free Microsoft Neural Hindi & Indian Languages — auto-chunks long scripts):"; color: Theme.text-secondary; font-size: 12px; }
                         HorizontalLayout {
                             spacing: 6px;
                             for i in [0, 1, 2, 3, 4] : Rectangle {
@@ -185,7 +215,23 @@ export component TtsStudioPage inherits Rectangle {
                     padding: 16px;
                     spacing: 12px;
 
-                    Text { text: "Script to Synthesize (Hindi / English / Regional)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Script to Synthesize (Hindi / English / Regional)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                height: 26px; border-radius: 6px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                                sm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.tts-text = "नमस्ते! यह Vaani Studio है। अब आप हिंदी और अंग्रेज़ी में बिल्कुल प्राकृतिक आवाज़ में बोलकर सुन सकते हैं।"; } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Test Hindi Sample"; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                            Rectangle {
+                                height: 26px; border-radius: 6px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                                cl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.tts-text = ""; } }
+                                HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Clear"; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; } }
+                            }
+                        }
+                    }
 
                     TextEdit {
                         min-height: 170px;
@@ -199,19 +245,38 @@ export component TtsStudioPage inherits Rectangle {
 
                         Rectangle {
                             height: 36px; border-radius: 8px;
-                            background: sp-ta.pressed ? #1E40AF : (sp-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue);
+                            background: root.is-speaking ? #1E40AF : (sp-ta.pressed ? #1E40AF : (sp-ta.has-hover ? Theme.accent-blue-bright : Theme.accent-blue));
                             animate background { duration: 130ms; easing: ease-out; }
-                            sp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.speak-now(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-edge-voice, root.speech-rate); } }
+                            sp-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    if !root.is-speaking {
+                                        root.speak-now(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-piper-voice, root.selected-edge-voice, root.speech-rate);
+                                    }
+                                }
+                            }
                             HorizontalLayout {
                                 padding-left: 16px; padding-right: 16px; spacing: 8px;
                                 Image { source: @image-url("../icons/volume.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
-                                Text { text: root.is-speaking ? "Synthesizing / Speaking..." : "Speak Aloud"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: root.is-speaking ? "Speaking..." : "Speak Aloud"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        if root.is-speaking : Rectangle {
+                            height: 36px; border-radius: 8px;
+                            background: st-ta.pressed ? #991B1B : (st-ta.has-hover ? #EF4444 : #DC2626);
+                            animate background { duration: 130ms; easing: ease-out; }
+                            st-ta := TouchArea { mouse-cursor: pointer; clicked => { root.stop-speaking(); } }
+                            HorizontalLayout {
+                                padding-left: 16px; padding-right: 16px; spacing: 6px;
+                                Image { source: @image-url("../icons/square.svg"); colorize: #FFFFFF; width: 13px; height: 13px; y: (parent.height - self.height) / 2; }
+                                Text { text: "Stop"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
                             }
                         }
 
                         Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
-                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-audio(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-edge-voice, root.speech-rate); } }
+                            ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.export-audio(root.tts-text, root.tts-engine, root.selected-voice-index, root.selected-piper-voice, root.selected-edge-voice, root.speech-rate); } }
                             HorizontalLayout {
                                 padding-left: 16px; padding-right: 16px; spacing: 8px;
                                 Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }

@@ -48,3 +48,17 @@ fn trusted_release_url_allowlist_blocks_foreign_urls() {
         "https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/download/v0.7.0/readme.txt"
     ));
 }
+
+
+#[test]
+fn test_tts_hindi_chunking_and_piper_rate() {
+    let long_hindi = "नमस्ते दोस्तों। यह Vaani Studio है। अब आप हिंदी में बहुत लंबे पैराग्राफ भी बिना किसी टाइमआउट के सुन सकते हैं। यह हर वाक्य को सुरक्षित टुकड़ों में बाँटता है।";
+    let chunks = vaani_studio::tts::chunk_tts_text(long_hindi, 90);
+    assert!(chunks.len() >= 2, "Expected long Hindi text to split into >= 2 chunks, got {}", chunks.len());
+    for c in &chunks {
+        assert!(!c.is_empty());
+    }
+    assert!(vaani_studio::tts::piper_length_scale_from_rate(-4) > 1.2);
+    assert_eq!(vaani_studio::tts::piper_length_scale_from_rate(0), 1.0);
+    assert!(vaani_studio::tts::piper_length_scale_from_rate(4) < 0.8);
+}

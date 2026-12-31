@@ -8,6 +8,7 @@ export component MediaToolsPage inherits Rectangle {
     in-out property <bool> normalize-audio: true;
     in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
     in property <bool> ffmpeg-available: false;
+    in property <bool> whisper-engine-installed: false;
 
     callback pick-media-file();
     callback extract-video-audio(string, string);
@@ -15,6 +16,7 @@ export component MediaToolsPage inherits Rectangle {
     callback extract-and-transcribe(string, string);
     callback transcribe-via-cloud-api();
     callback transcribe-via-whisper();
+    callback install-whisper-engine();
     callback transcribe-via-vosk();
 
     background: transparent;
@@ -45,7 +47,7 @@ export component MediaToolsPage inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
-                        Text { text: "Media Studio — Video-to-Audio Extractor & Audio Clip Cutter"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                        Text { text: "Media Studio — Video-to-Audio, Clip Cutter & Multi-Engine STT"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
                         Text { text: root.media-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
                     }
 
@@ -109,7 +111,8 @@ export component MediaToolsPage inherits Rectangle {
                         }
                     }
 
-                    // Action Buttons Row
+                    // Row 1: Clip & Video Tools
+                    Text { text: "Audio & Video Tools"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
                     HorizontalLayout {
                         spacing: 10px;
                         alignment: start;
@@ -133,6 +136,13 @@ export component MediaToolsPage inherits Rectangle {
                                 Text { text: "Extract Video → Audio"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                             }
                         }
+                    }
+
+                    // Row 2: Multi-Engine Speech-to-Text
+                    Text { text: "Transcribe Selected File (Choose Engine)"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
 
                         Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-cyan;
@@ -140,20 +150,26 @@ export component MediaToolsPage inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 14px; padding-right: 14px; spacing: 6px;
                                 Image { source: @image-url("../icons/mic.svg"); colorize: Theme.accent-cyan; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
-                                Text { text: "Extract & Transcribe (TinyASR)"; color: Theme.accent-cyan; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                                Text { text: "TinyASR (Built-in Offline)"; color: Theme.accent-cyan; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                             }
                         }
 
                         Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-emerald;
                             wh-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-whisper(); } }
-                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Whisper.cpp"; color: Theme.accent-emerald; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Whisper.cpp (Offline)"; color: Theme.accent-emerald; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                        }
+
+                        if !root.whisper-engine-installed : Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.accent-emerald.transparentize(0.82); border-width: 1px; border-color: Theme.accent-emerald;
+                            iw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-whisper-engine(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Whisper.cpp Engine"; color: Theme.accent-emerald; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
                         }
 
                         Rectangle {
                             height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.accent-amber;
                             vs-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-via-vosk(); } }
-                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Vosk Hindi"; color: Theme.accent-amber; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Vosk Hindi (Offline)"; color: Theme.accent-amber; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
                         }
 
                         Rectangle {
@@ -162,13 +178,14 @@ export component MediaToolsPage inherits Rectangle {
                             HorizontalLayout {
                                 padding-left: 14px; padding-right: 14px; spacing: 6px;
                                 Image { source: @image-url("../icons/cloud.svg"); colorize: #E9D5FF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
-                                Text { text: "Transcribe via Cloud API"; color: #E9D5FF; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                                Text { text: "Cloud API"; color: #E9D5FF; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                             }
                         }
                     }
 
                     Text {
-                        text: "Audio Clip Cutter works 100% offline with zero dependencies. Video extraction (MP4/MKV/MOV) uses FFmpeg: " + (root.ffmpeg-available ? "Detected in PATH ✓" : "Not found — install via `winget install Gyan.FFmpeg`.");
+                        text: "FFmpeg (for MP4/MKV/MOV video extraction): " + (root.ffmpeg-available ? "Detected ✓" : "Not found — install via `winget install Gyan.FFmpeg`")
+                            + "  •  Whisper.cpp Engine: " + (root.whisper-engine-installed ? "Installed ✓" : "Not installed (click green button above)");
                         color: Theme.text-muted; font-size: 11.5px; wrap: word-wrap;
                     }
                 }

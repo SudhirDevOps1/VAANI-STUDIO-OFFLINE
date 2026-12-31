@@ -1096,7 +1096,20 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    // TTS Studio: 4 Engines (0=SAPI, 1=Piper Neural Hindi Offline, 2=Edge Neural Free, 3=Cloud API)
+    // TTS Studio: 4 Engines (0=SAPI, 1=Piper Neural Hindi Offline, 2=Edge Neural Free, 3=Cloud API) + Instant Stop
+    let tts_stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let stop_f = Arc::clone(&tts_stop_flag);
+        let w = ui.as_weak();
+        ui.on_tts_stop(move || {
+            stop_f.store(true, Ordering::SeqCst);
+            if let Some(app) = w.upgrade() {
+                app.set_tts_speaking(false);
+                app.set_tts_status("Stopped playback.".into());
+            }
+        });
+    }
+
     {
         let b = Arc::clone(&backend);
         let w = ui.as_weak();
@@ -1105,16 +1118,28 @@ fn main() -> anyhow::Result<()> {
             let b_in = Arc::clone(&b);
             let w_in = w.clone();
             if let Some(app) = w_in.upgrade() {
-                app.set_tts_status("Downloading official Piper Windows engine (~22 MB)...".into());
+                app.set_piper_installing(true);
+                app.set_tts_status("Downloading official Piper Windows engine (0%)...".into());
             }
             rt_p.spawn(async move {
-                let res = vaani_studio::tts::install_piper_windows_engine(&b_in.data_dir).await;
+                let w_prog = w_in.clone();
+                let res = vaani_studio::tts::install_piper_windows_engine(&b_in.data_dir, move |p| {
+                    let pct = (p * 100.0).round() as u32;
+                    let wp = w_prog.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = wp.upgrade() {
+                            app.set_tts_status(SharedString::from(format!("Downloading official Piper Windows engine ({pct}%)...")));
+                        }
+                    });
+                })
+                .await;
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_in.upgrade() {
+                        app.set_piper_installing(false);
                         match res {
                             Ok(_) => {
                                 app.set_piper_engine_installed(true);
-                                app.set_tts_status("Piper Windows engine installed! Select a Piper Hindi voice and click Speak Aloud.".into());
+                                app.set_tts_status("Piper Windows engine ready! Select Priyamvada or Pratham and click Speak Aloud.".into());
                             }
                             Err(e) => app.set_tts_status(SharedString::from(format!("Piper install failed: {e}"))),
                         }
@@ -1129,39 +1154,57 @@ fn main() -> anyhow::Result<()> {
         let w = ui.as_weak();
         let rt_tts = Arc::clone(&rt);
         let voices = local_voices.clone();
-        ui.on_tts_speak_now(move |text, engine_id, voice_idx, edge_idx, rate| {
+        let stop_f = Arc::clone(&tts_stop_flag);
+        ui.on_tts_speak_now(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate| {
+            stop_f.store(false, Ordering::SeqCst);
             if let Some(app) = w.upgrade() {
                 app.set_tts_speaking(true);
                 app.set_tts_status("Synthesizing speech...".into());
             }
             let txt = text.to_string();
             let v_name = voices.get(voice_idx as usize).cloned().unwrap_or_else(|| "System Default Voice".into());
-            let edge_code = vaani_studio::tts::EDGE_NEURAL_VOICES
+            let piper_id = vaani_studio::tts::PIPER_VOICE_OPTIONS
+                .get(piper_idx as usize)
+                .map(|(id, _)| *id)
+                .unwrap_or("piper-hi-priyamvada");
+            let (edge_code, edge_locale) = vaani_studio::tts::EDGE_NEURAL_VOICES
                 .get(edge_idx as usize)
-                .map(|(c, _)| *c)
-                .unwrap_or("hi-IN-SwaraNeural")
-                .to_string();
+                .map(|(c, loc, _)| (c.to_string(), loc.to_string()))
+                .unwrap_or_else(|| ("hi-IN-SwaraNeural".to_string(), "hi-IN".to_string()));
             let w_cb = w.clone();
             let b_cb = Arc::clone(&b);
+            let sf = Arc::clone(&stop_f);
 
             match engine_id {
                 1 => {
-                    // Piper Neural Offline Hindi TTS -> synthesize WAV & play aloud immediately!
                     let data_dir = b_cb.data_dir.clone();
-                    let model_path = b_cb.model_manager.first_installed_by_kind(ModelKind::PiperTts);
+                    let model_path = find_catalog_item(piper_id)
+                        .map(|item| b_cb.model_manager.local_path(item))
+                        .filter(|p| p.exists())
+                        .or_else(|| b_cb.model_manager.first_installed_by_kind(ModelKind::PiperTts));
                     rt_tts.spawn_blocking(move || {
                         let msg = match model_path {
                             Some(mp) => {
                                 let tmp = data_dir.join("piper_speak_tmp.wav");
-                                match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, &tmp) {
-                                    Ok(_) => match vaani_studio::tts::play_audio_file_blocking(&tmp) {
-                                        Ok(_) => "Spoke aloud via Piper Neural Offline Hindi TTS.".to_string(),
-                                        Err(e) => format!("Audio playback error: {e}"),
-                                    },
+                                match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, rate, &tmp, &sf) {
+                                    Ok(true) => {
+                                        let w_play = w_cb.clone();
+                                        let _ = slint::invoke_from_event_loop(move || {
+                                            if let Some(app) = w_play.upgrade() {
+                                                app.set_tts_status("Playing Piper Neural Hindi audio... (click Stop to cancel)".into());
+                                            }
+                                        });
+                                        match vaani_studio::tts::play_audio_file_cancellable(&tmp, Arc::clone(&sf)) {
+                                            Ok(true) => "Finished speaking via Piper Neural Offline Hindi TTS.".to_string(),
+                                            Ok(false) => "Stopped playback.".to_string(),
+                                            Err(e) => format!("Audio playback error: {e}"),
+                                        }
+                                    }
+                                    Ok(false) => "Stopped.".to_string(),
                                     Err(e) => format!("{e}"),
                                 }
                             }
-                            None => "Download a Piper Hindi voice in Model Manager first.".to_string(),
+                            None => "Download Piper Hindi Female (Priyamvada) or Male (Pratham) in Model Manager first.".to_string(),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
                             if let Some(app) = w_cb.upgrade() { app.set_tts_speaking(false); app.set_tts_status(msg.into()); }
@@ -1169,15 +1212,29 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 2 => {
-                    // Microsoft Edge Neural Free TTS (pure Rust msedge-tts) -> MP3 & play aloud!
                     let data_dir = b_cb.data_dir.clone();
-                    rt_tts.spawn_blocking(move || {
+                    rt_tts.spawn(async move {
                         let tmp = data_dir.join("edge_speak_tmp.mp3");
-                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3(&txt, &edge_code, rate, &tmp) {
-                            Ok(_) => match vaani_studio::tts::play_audio_file_blocking(&tmp) {
-                                Ok(_) => format!("Spoke aloud via Edge Neural TTS ({edge_code})."),
-                                Err(e) => format!("Audio playback error: {e}"),
-                            },
+                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3_async(
+                            &txt, &edge_code, &edge_locale, rate, &tmp, Arc::clone(&sf),
+                        ).await {
+                            Ok(true) => {
+                                let w_play = w_cb.clone();
+                                let ec = edge_code.clone();
+                                let _ = slint::invoke_from_event_loop(move || {
+                                    if let Some(app) = w_play.upgrade() {
+                                        app.set_tts_status(SharedString::from(format!("Playing Edge Neural audio ({ec})... (click Stop to cancel)")));
+                                    }
+                                });
+                                let sf_play = Arc::clone(&sf);
+                                match tokio::task::spawn_blocking(move || vaani_studio::tts::play_audio_file_cancellable(&tmp, sf_play)).await {
+                                    Ok(Ok(true)) => format!("Finished speaking via Edge Neural TTS ({edge_code})."),
+                                    Ok(Ok(false)) => "Stopped playback.".to_string(),
+                                    Ok(Err(e)) => format!("Audio playback error: {e}"),
+                                    Err(e) => format!("Playback task error: {e}"),
+                                }
+                            }
+                            Ok(false) => "Stopped.".to_string(),
                             Err(e) => format!("{e}"),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
@@ -1186,7 +1243,6 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 3 => {
-                    // Optional Cloud / Custom OpenAI-compatible API TTS
                     let cfg = b_cb.settings.lock().clone();
                     let tmp = b_cb.data_dir.join("cloud_tts_tmp.mp3");
                     rt_tts.spawn(async move {
@@ -1197,8 +1253,13 @@ fn main() -> anyhow::Result<()> {
                         };
                         let msg = match vaani_studio::tts::synthesize_cloud_api(&req, &tmp).await {
                             Ok(_) => {
-                                let _ = tokio::task::spawn_blocking(move || vaani_studio::tts::play_audio_file_blocking(&tmp)).await;
-                                "Played Cloud API TTS audio.".to_string()
+                                let sf_play = Arc::clone(&sf);
+                                match tokio::task::spawn_blocking(move || vaani_studio::tts::play_audio_file_cancellable(&tmp, sf_play)).await {
+                                    Ok(Ok(true)) => "Finished playing Cloud API TTS audio.".to_string(),
+                                    Ok(Ok(false)) => "Stopped playback.".to_string(),
+                                    Ok(Err(e)) => format!("Playback error: {e}"),
+                                    Err(e) => format!("Playback task error: {e}"),
+                                }
                             }
                             Err(e) => format!("Cloud TTS error: {e}"),
                         };
@@ -1208,10 +1269,17 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 _ => {
-                    // Local Windows SAPI Offline
+                    let data_dir = b_cb.data_dir.clone();
                     rt_tts.spawn_blocking(move || {
-                        let msg = match vaani_studio::tts::speak_local_windows(&txt, &v_name, rate, 100) {
-                            Ok(_) => "Finished speaking locally via Windows SAPI.".to_string(),
+                        let w_play = w_cb.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_play.upgrade() {
+                                app.set_tts_status("Speaking locally via Windows SAPI... (click Stop to cancel)".into());
+                            }
+                        });
+                        let msg = match vaani_studio::tts::speak_local_windows_cancellable(&data_dir, &txt, &v_name, rate, 100, sf) {
+                            Ok(true) => "Finished speaking locally via Windows SAPI.".to_string(),
+                            Ok(false) => "Stopped playback.".to_string(),
                             Err(e) => format!("Local TTS error: {e}"),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
@@ -1228,26 +1296,36 @@ fn main() -> anyhow::Result<()> {
         let w = ui.as_weak();
         let rt_tts = Arc::clone(&rt);
         let voices = local_voices.clone();
-        ui.on_tts_export_audio(move |text, engine_id, voice_idx, edge_idx, rate| {
+        ui.on_tts_export_audio(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate| {
             let ext = if engine_id == 2 || engine_id == 3 { "mp3" } else { "wav" };
             let Some(dest) = rfd::FileDialog::new().set_file_name(format!("vaani-speech.{ext}")).save_file() else { return; };
+            if let Some(app) = w.upgrade() {
+                app.set_tts_status("Exporting synthesized audio...".into());
+            }
             let txt = text.to_string();
             let v_name = voices.get(voice_idx as usize).cloned().unwrap_or_else(|| "System Default Voice".into());
-            let edge_code = vaani_studio::tts::EDGE_NEURAL_VOICES
+            let piper_id = vaani_studio::tts::PIPER_VOICE_OPTIONS
+                .get(piper_idx as usize)
+                .map(|(id, _)| *id)
+                .unwrap_or("piper-hi-priyamvada");
+            let (edge_code, edge_locale) = vaani_studio::tts::EDGE_NEURAL_VOICES
                 .get(edge_idx as usize)
-                .map(|(c, _)| *c)
-                .unwrap_or("hi-IN-SwaraNeural")
-                .to_string();
+                .map(|(c, loc, _)| (c.to_string(), loc.to_string()))
+                .unwrap_or_else(|| ("hi-IN-SwaraNeural".to_string(), "hi-IN".to_string()));
             let w_cb = w.clone();
             let b_cb = Arc::clone(&b);
 
             match engine_id {
                 1 => {
                     let data_dir = b_cb.data_dir.clone();
-                    let model_path = b_cb.model_manager.first_installed_by_kind(ModelKind::PiperTts);
+                    let model_path = find_catalog_item(piper_id)
+                        .map(|item| b_cb.model_manager.local_path(item))
+                        .filter(|p| p.exists())
+                        .or_else(|| b_cb.model_manager.first_installed_by_kind(ModelKind::PiperTts));
+                    let sf = std::sync::atomic::AtomicBool::new(false);
                     rt_tts.spawn_blocking(move || {
                         let msg = match model_path {
-                            Some(mp) => match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, &dest) {
+                            Some(mp) => match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, rate, &dest, &sf) {
                                 Ok(_) => format!("Saved Piper Neural Hindi WAV to {}", dest.display()),
                                 Err(e) => format!("{e}"),
                             },
@@ -1259,8 +1337,9 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 2 => {
-                    rt_tts.spawn_blocking(move || {
-                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3(&txt, &edge_code, rate, &dest) {
+                    let sf = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    rt_tts.spawn(async move {
+                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3_async(&txt, &edge_code, &edge_locale, rate, &dest, sf).await {
                             Ok(_) => format!("Saved Edge Neural MP3 to {}", dest.display()),
                             Err(e) => format!("{e}"),
                         };
@@ -1287,8 +1366,9 @@ fn main() -> anyhow::Result<()> {
                     });
                 }
                 _ => {
+                    let data_dir = b_cb.data_dir.clone();
                     rt_tts.spawn_blocking(move || {
-                        let msg = match vaani_studio::tts::synthesize_local_wav(&txt, &v_name, rate, 100, &dest) {
+                        let msg = match vaani_studio::tts::synthesize_local_wav(&data_dir, &txt, &v_name, rate, 100, &dest) {
                             Ok(_) => format!("Exported offline WAV to {}", dest.display()),
                             Err(e) => format!("Local WAV export error: {e}"),
                         };
@@ -1498,10 +1578,11 @@ fn main() -> anyhow::Result<()> {
                 return;
             };
             let lang = b.settings.lock().active_language_code.clone();
+            let data_dir = b.data_dir.clone();
             let w_cb = w.clone();
-            app.set_media_status("Transcribing offline via Whisper.cpp...".into());
+            app.set_media_status("Converting audio & transcribing offline via Whisper.cpp...".into());
             rt_w.spawn_blocking(move || {
-                let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&model_path, &src, &lang);
+                let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&data_dir, &model_path, &src, &lang);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_cb.upgrade() {
                         match res {
@@ -1531,10 +1612,11 @@ fn main() -> anyhow::Result<()> {
                 app.set_media_status("Download Vosk Hindi or Indian English in Model Manager first.".into());
                 return;
             };
+            let data_dir = b.data_dir.clone();
             let w_cb = w.clone();
-            app.set_media_status("Transcribing offline via Vosk...".into());
+            app.set_media_status("Converting audio & transcribing offline via Vosk...".into());
             rt_v.spawn_blocking(move || {
-                let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&model_dir, &src);
+                let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&data_dir, &model_dir, &src);
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = w_cb.upgrade() {
                         match res {
@@ -1552,7 +1634,44 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.8.0 UI started");
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_wi = Arc::clone(&rt);
+        ui.on_media_install_whisper(move || {
+            let b_in = Arc::clone(&b);
+            let w_in = w.clone();
+            if let Some(app) = w_in.upgrade() {
+                app.set_media_status("Downloading official Whisper.cpp Windows engine (0%)...".into());
+            }
+            rt_wi.spawn(async move {
+                let w_prog = w_in.clone();
+                let res = vaani_studio::asr::whisper_cpp::install_whisper_windows_engine(&b_in.data_dir, move |p| {
+                    let pct = (p * 100.0).round() as u32;
+                    let wp = w_prog.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = wp.upgrade() {
+                            app.set_media_status(SharedString::from(format!("Downloading Whisper.cpp Windows engine ({pct}%)...")));
+                        }
+                    });
+                })
+                .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_in.upgrade() {
+                        match res {
+                            Ok(_) => {
+                                app.set_whisper_engine_installed(true);
+                                app.set_media_status("Whisper.cpp Windows engine installed! Select an audio file and click Whisper.cpp (Offline).".into());
+                            }
+                            Err(e) => app.set_media_status(SharedString::from(format!("Whisper.cpp install failed: {e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.9.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -1659,6 +1778,7 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
 
     ui.set_model_ready(backend.active_engine.lock().is_some());
     ui.set_piper_engine_installed(vaani_studio::tts::find_piper_executable(&backend.data_dir).is_some());
+    ui.set_whisper_engine_installed(vaani_studio::asr::whisper_cpp::is_whisper_cli_available(&backend.data_dir));
     if let Some(pv) = official_model_catalog().iter().find(|m| m.kind == ModelKind::PiperTts && backend.model_manager.is_installed(m.id)) {
         ui.set_active_piper_voice(pv.display_name.into());
     }

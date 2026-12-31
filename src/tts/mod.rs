@@ -2,23 +2,39 @@ use futures_util::StreamExt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Once};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const PIPER_WINDOWS_ZIP_URL: &str =
     "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip";
 
-/// Curated free Microsoft Edge Neural voices (Hindi, Indian English & Indian regional languages).
-pub const EDGE_NEURAL_VOICES: &[(&str, &str)] = &[
-    ("hi-IN-SwaraNeural", "Hindi Female (Swara Neural)"),
-    ("hi-IN-MadhurNeural", "Hindi Male (Madhur Neural)"),
-    ("en-IN-NeerjaNeural", "Indian English Female (Neerja)"),
-    ("en-IN-PrabhatNeural", "Indian English Male (Prabhat)"),
-    ("bn-IN-TanishaaNeural", "Bengali Female (Tanishaa)"),
-    ("mr-IN-AarohiNeural", "Marathi Female (Aarohi)"),
-    ("ta-IN-PallaviNeural", "Tamil Female (Pallavi)"),
-    ("te-IN-ShrutiNeural", "Telugu Female (Shruti)"),
-    ("gu-IN-DhwaniNeural", "Gujarati Female (Dhwani)"),
-    ("ur-IN-GulNeural", "Urdu Female (Gul)"),
+/// Curated free Microsoft Edge Neural voices (short_name, locale, display_label).
+pub const EDGE_NEURAL_VOICES: &[(&str, &str, &str)] = &[
+    ("hi-IN-SwaraNeural", "hi-IN", "Hindi Female (Swara Neural)"),
+    ("hi-IN-MadhurNeural", "hi-IN", "Hindi Male (Madhur Neural)"),
+    ("en-IN-NeerjaNeural", "en-IN", "Indian English Female (Neerja)"),
+    ("en-IN-PrabhatNeural", "en-IN", "Indian English Male (Prabhat)"),
+    ("bn-IN-TanishaaNeural", "bn-IN", "Bengali Female (Tanishaa)"),
+    ("mr-IN-AarohiNeural", "mr-IN", "Marathi Female (Aarohi)"),
+    ("ta-IN-PallaviNeural", "ta-IN", "Tamil Female (Pallavi)"),
+    ("te-IN-ShrutiNeural", "te-IN", "Telugu Female (Shruti)"),
+    ("gu-IN-DhwaniNeural", "gu-IN", "Gujarati Female (Dhwani)"),
+    ("ur-IN-GulNeural", "ur-IN", "Urdu Female (Gul)"),
 ];
+
+/// Curated Piper Neural Offline Hindi voices (catalog_id, display_label).
+pub const PIPER_VOICE_OPTIONS: &[(&str, &str)] = &[
+    ("piper-hi-priyamvada", "Priyamvada (Hindi Female)"),
+    ("piper-hi-pratham", "Pratham (Hindi Male)"),
+];
+
+static EDGE_TLS_INIT: Once = Once::new();
 
 #[derive(Debug, Clone)]
 pub struct TtsRequest {
@@ -33,6 +49,85 @@ pub struct TtsRequest {
     pub api_voice: String,
 }
 
+fn hide_window(cmd: &mut Command) -> &mut Command {
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// Convert UI speech-rate slider (-4..+4) into Piper `--length_scale` (smaller = faster, larger = slower).
+pub fn piper_length_scale_from_rate(rate: i32) -> f32 {
+    match rate.clamp(-4, 4) {
+        r if r <= -4 => 1.35,
+        -3..=-1 => 1.15,
+        0 => 1.0,
+        1..=3 => 0.85,
+        _ => 0.72,
+    }
+}
+
+/// Split long Hindi/English TTS scripts into safe sentence chunks (<= max_chars) so Edge TTS never drops long inputs.
+pub fn chunk_tts_text(text: &str, max_chars: usize) -> Vec<String> {
+    let cleaned = text.trim();
+    if cleaned.is_empty() {
+        return Vec::new();
+    }
+    let limit = max_chars.max(80);
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+
+    // Split by sentence terminators (including Devanagari danda '।') and newlines
+    let mut sentence = String::new();
+    for ch in cleaned.chars() {
+        sentence.push(ch);
+        if matches!(ch, '।' | '.' | '?' | '!' | '\n') {
+            let trimmed = sentence.trim();
+            if !trimmed.is_empty() {
+                if !current.is_empty() && current.chars().count() + trimmed.chars().count() + 1 > limit {
+                    chunks.push(current.trim().to_string());
+                    current.clear();
+                }
+                if trimmed.chars().count() > limit {
+                    // Hard-wrap very long punctuation-free sentence on whitespace
+                    for word in trimmed.split_whitespace() {
+                        if !current.is_empty() && current.chars().count() + word.chars().count() + 1 > limit {
+                            chunks.push(current.trim().to_string());
+                            current.clear();
+                        }
+                        if !current.is_empty() {
+                            current.push(' ');
+                        }
+                        current.push_str(word);
+                    }
+                } else {
+                    if !current.is_empty() {
+                        current.push(' ');
+                    }
+                    current.push_str(trimmed);
+                }
+            }
+            sentence.clear();
+        }
+    }
+    let rem = sentence.trim();
+    if !rem.is_empty() {
+        if !current.is_empty() && current.chars().count() + rem.chars().count() + 1 > limit {
+            chunks.push(current.trim().to_string());
+            current.clear();
+        }
+        if !current.is_empty() {
+            current.push(' ');
+        }
+        current.push_str(rem);
+    }
+    if !current.trim().is_empty() {
+        chunks.push(current.trim().to_string());
+    }
+    chunks
+}
+
 /// Resolve `piper.exe` either from Vaani Studio's managed `engines/piper/piper.exe` or system PATH.
 pub fn find_piper_executable(data_dir: &Path) -> Option<PathBuf> {
     let managed = data_dir.join("engines").join("piper").join("piper.exe");
@@ -43,33 +138,48 @@ pub fn find_piper_executable(data_dir: &Path) -> Option<PathBuf> {
     if managed_unix.exists() {
         return Some(managed_unix);
     }
-    if Command::new("piper").arg("--help").output().map(|o| o.status.success()).unwrap_or(false) {
+    let mut cmd = Command::new("piper");
+    hide_window(&mut cmd);
+    if cmd.arg("--help").output().map(|o| o.status.success()).unwrap_or(false) {
         return Some(PathBuf::from("piper"));
     }
     None
 }
 
-/// 1-Click download & extract official Windows `piper_windows_amd64.zip` into `AppData\Local\VaaniStudio\engines\`.
-pub async fn install_piper_windows_engine(data_dir: &Path) -> anyhow::Result<PathBuf> {
+/// 1-Click download & extract official Windows `piper_windows_amd64.zip` with live progress callback.
+pub async fn install_piper_windows_engine<F>(data_dir: &Path, mut on_progress: F) -> anyhow::Result<PathBuf>
+where
+    F: FnMut(f32),
+{
     let engines_dir = data_dir.join("engines");
     std::fs::create_dir_all(&engines_dir)?;
     let zip_path = engines_dir.join("piper_windows_amd64.zip");
 
     let client = reqwest::Client::builder()
-        .user_agent("VaaniStudio/0.8.0")
+        .user_agent("VaaniStudio/0.9.0")
         .timeout(std::time::Duration::from_secs(180))
         .build()?;
     let resp = client.get(PIPER_WINDOWS_ZIP_URL).send().await?.error_for_status()?;
+    let total = resp.content_length().unwrap_or(0);
     let mut f = std::fs::File::create(&zip_path)?;
     let mut stream = resp.bytes_stream();
+    let mut downloaded: u64 = 0;
+
     while let Some(chunk) = stream.next().await {
-        f.write_all(&chunk?)?;
+        let bytes = chunk?;
+        f.write_all(&bytes)?;
+        downloaded += bytes.len() as u64;
+        if total > 0 {
+            on_progress((downloaded as f32 / total as f32).min(0.92));
+        }
     }
     f.flush()?;
     drop(f);
 
+    on_progress(0.95);
     crate::models::manager::extract_zip(&zip_path, &engines_dir)?;
     let _ = std::fs::remove_file(&zip_path);
+    on_progress(1.0);
 
     let exe = engines_dir.join("piper").join("piper.exe");
     if !exe.exists() {
@@ -78,22 +188,33 @@ pub async fn install_piper_windows_engine(data_dir: &Path) -> anyhow::Result<Pat
     Ok(exe)
 }
 
-/// Play any synthesized WAV or MP3 file aloud through Windows speakers using Symphonia + CPAL.
-pub fn play_audio_file_blocking(path: &Path) -> anyhow::Result<()> {
-    let decoded = crate::audio::decode_audio_file(path)?;
-    let player = crate::audio::playback::AudioPlayer::play_pcm(decoded.pcm_16khz)?;
-    while !player.is_finished() {
-        std::thread::sleep(std::time::Duration::from_millis(60));
+/// Play any synthesized WAV or MP3 file aloud through Windows speakers with instant stop cancellation.
+pub fn play_audio_file_cancellable(path: &Path, stop_flag: Arc<AtomicBool>) -> anyhow::Result<bool> {
+    if stop_flag.load(Ordering::Relaxed) {
+        return Ok(false);
     }
-    Ok(())
+    let decoded = crate::audio::decode_audio_file(path)?;
+    let player = crate::audio::playback::AudioPlayer::play_pcm_with_stop(
+        decoded.pcm_16khz,
+        Arc::clone(&stop_flag),
+    )?;
+    while !player.is_finished() {
+        if stop_flag.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    Ok(!stop_flag.load(Ordering::Relaxed))
 }
 
-/// List installed offline Windows SAPI voices.
+/// List installed offline Windows SAPI voices (no console window flash).
 pub fn list_local_windows_voices() -> Vec<String> {
     #[cfg(target_os = "windows")]
     {
         let script = "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }";
-        if let Ok(out) = Command::new("powershell")
+        let mut cmd = Command::new("powershell");
+        hide_window(&mut cmd);
+        if let Ok(out) = cmd
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
             .output()
         {
@@ -112,14 +233,23 @@ pub fn list_local_windows_voices() -> Vec<String> {
     vec!["System Default Voice".to_string()]
 }
 
-/// Speak text aloud offline via Windows SAPI (`System.Speech.Synthesis`).
-pub fn speak_local_windows(text: &str, voice: &str, rate: i32, volume: i32) -> anyhow::Result<()> {
+/// Speak text aloud offline via Windows SAPI using a UTF-8 file (safe for multi-line Hindi & quotes) + Stop support.
+pub fn speak_local_windows_cancellable(
+    data_dir: &Path,
+    text: &str,
+    voice: &str,
+    rate: i32,
+    volume: i32,
+    stop_flag: Arc<AtomicBool>,
+) -> anyhow::Result<bool> {
     if text.trim().is_empty() {
         anyhow::bail!("Enter text to speak");
     }
     #[cfg(target_os = "windows")]
     {
-        let safe_text = text.replace('\'', "''");
+        let txt_file = data_dir.join("sapi_speak_input.txt");
+        std::fs::write(&txt_file, text.as_bytes())?;
+        let safe_file = txt_file.to_string_lossy().replace('\'', "''");
         let safe_voice = voice.replace('\'', "''");
         let clamped_rate = rate.clamp(-10, 10);
         let clamped_vol = volume.clamp(0, 100);
@@ -129,25 +259,41 @@ pub fn speak_local_windows(text: &str, voice: &str, rate: i32, volume: i32) -> a
             String::new()
         };
         let script = format!(
-            "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; {voice_cmd}$s.Rate = {clamped_rate}; $s.Volume = {clamped_vol}; $s.Speak('{safe_text}');"
+            "Add-Type -AssemblyName System.Speech; $t = [System.IO.File]::ReadAllText('{safe_file}', [System.Text.Encoding]::UTF8); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; {voice_cmd}$s.Rate = {clamped_rate}; $s.Volume = {clamped_vol}; $s.Speak($t); $s.Dispose();"
         );
-        let status = Command::new("powershell")
+        let mut cmd = Command::new("powershell");
+        hide_window(&mut cmd);
+        let mut child = cmd
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-            .status()?;
-        if !status.success() {
-            anyhow::bail!("Windows local TTS exited with status {status}");
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()?;
+
+        loop {
+            if stop_flag.load(Ordering::Relaxed) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Ok(false);
+            }
+            if let Some(status) = child.try_wait()? {
+                if !status.success() {
+                    anyhow::bail!("Windows local TTS exited with status {status}");
+                }
+                return Ok(true);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (voice, rate, volume);
+        let _ = (data_dir, voice, rate, volume, stop_flag);
         anyhow::bail!("Local Windows SAPI TTS is available on Windows 10/11")
     }
 }
 
-/// Synthesize offline WAV via Windows SAPI.
+/// Synthesize offline WAV via Windows SAPI using UTF-8 file input.
 pub fn synthesize_local_wav(
+    data_dir: &Path,
     text: &str,
     voice: &str,
     rate: i32,
@@ -159,7 +305,9 @@ pub fn synthesize_local_wav(
     }
     #[cfg(target_os = "windows")]
     {
-        let safe_text = text.replace('\'', "''");
+        let txt_file = data_dir.join("sapi_export_input.txt");
+        std::fs::write(&txt_file, text.as_bytes())?;
+        let safe_file = txt_file.to_string_lossy().replace('\'', "''");
         let safe_voice = voice.replace('\'', "''");
         let safe_path = output_wav.to_string_lossy().replace('\'', "''");
         let clamped_rate = rate.clamp(-10, 10);
@@ -170,9 +318,11 @@ pub fn synthesize_local_wav(
             String::new()
         };
         let script = format!(
-            "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; {voice_cmd}$s.Rate = {clamped_rate}; $s.Volume = {clamped_vol}; $s.SetOutputToWaveFile('{safe_path}'); $s.Speak('{safe_text}'); $s.Dispose();"
+            "Add-Type -AssemblyName System.Speech; $t = [System.IO.File]::ReadAllText('{safe_file}', [System.Text.Encoding]::UTF8); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; {voice_cmd}$s.Rate = {clamped_rate}; $s.Volume = {clamped_vol}; $s.SetOutputToWaveFile('{safe_path}'); $s.Speak($t); $s.Dispose();"
         );
-        let status = Command::new("powershell")
+        let mut cmd = Command::new("powershell");
+        hide_window(&mut cmd);
+        let status = cmd
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
             .status()?;
         if !status.success() {
@@ -182,41 +332,54 @@ pub fn synthesize_local_wav(
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (voice, rate, volume, output_wav);
+        let _ = (data_dir, voice, rate, volume, output_wav);
         anyhow::bail!("Local Windows SAPI WAV synthesis is available on Windows 10/11")
     }
 }
 
-/// Synthesize offline neural Hindi/English WAV using managed `piper.exe` + downloaded `.onnx` model.
+/// Synthesize offline neural Hindi/English WAV using managed `piper.exe` + downloaded `.onnx` model + speech rate.
 pub fn synthesize_piper_wav(
     data_dir: &Path,
     text: &str,
     model_onnx_path: &Path,
+    rate: i32,
     output_wav: &Path,
-) -> anyhow::Result<()> {
+    stop_flag: &AtomicBool,
+) -> anyhow::Result<bool> {
     if text.trim().is_empty() {
         anyhow::bail!("Enter text to synthesize");
     }
     if !model_onnx_path.exists() {
-        anyhow::bail!("Piper voice model not installed. Download Piper Hindi Female/Male in Model Manager.");
+        anyhow::bail!("Selected Piper voice is not downloaded yet. Click 'Get Hindi Voices →' to download it.");
     }
     let piper_bin = find_piper_executable(data_dir).ok_or_else(|| {
         anyhow::anyhow!("Piper engine not installed yet. Click 'Install Piper Engine (22 MB)' above!")
     })?;
 
+    let mut args = vec![
+        "--model".to_string(),
+        model_onnx_path.to_string_lossy().to_string(),
+        "--output_file".to_string(),
+        output_wav.to_string_lossy().to_string(),
+        "--length_scale".to_string(),
+        format!("{:.2}", piper_length_scale_from_rate(rate)),
+    ];
+
+    let json_cfg = PathBuf::from(format!("{}.json", model_onnx_path.display()));
+    if json_cfg.exists() {
+        args.push("--config".to_string());
+        args.push(json_cfg.to_string_lossy().to_string());
+    }
+
     let mut cmd = Command::new(&piper_bin);
+    hide_window(&mut cmd);
     if let Some(parent) = piper_bin.parent() {
         if parent.exists() {
             cmd.current_dir(parent);
         }
     }
     let mut child = cmd
-        .args([
-            "--model",
-            model_onnx_path.to_str().unwrap_or_default(),
-            "--output_file",
-            output_wav.to_str().unwrap_or_default(),
-        ])
+        .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -224,41 +387,139 @@ pub fn synthesize_piper_wav(
 
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(text.as_bytes())?;
+        stdin.write_all(b"\n")?;
     }
-    let out = child.wait_with_output()?;
-    if !out.status.success() {
-        anyhow::bail!("Piper TTS failed: {}", String::from_utf8_lossy(&out.stderr));
+
+    loop {
+        if stop_flag.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(false);
+        }
+        if let Some(status) = child.try_wait()? {
+            if !status.success() {
+                let mut err_buf = String::new();
+                if let Some(mut se) = child.stderr.take() {
+                    let _ = std::io::Read::read_to_string(&mut se, &mut err_buf);
+                }
+                anyhow::bail!("Piper TTS failed: {}", err_buf.trim());
+            }
+            return Ok(true);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
     }
-    Ok(())
 }
 
-/// Synthesize ultra-natural free Microsoft Edge Neural TTS (Hindi, Indian English, etc.) via pure-Rust `msedge-tts`!
-pub fn synthesize_edge_tts_mp3(
+/// Synthesize ultra-natural free Microsoft Edge Neural TTS (Hindi, Indian English, etc.)
+/// using async `kothok-edge-tts` (Sec-MS-GEC + clock-skew retry + sentence chunking + 25s timeout)
+/// with automatic fallback to `msedge-tts`.
+pub async fn synthesize_edge_tts_mp3_async(
     text: &str,
     voice_short_name: &str,
+    locale: &str,
     rate: i32,
     output_mp3: &Path,
-) -> anyhow::Result<()> {
-    if text.trim().is_empty() {
+    stop_flag: Arc<AtomicBool>,
+) -> anyhow::Result<bool> {
+    let chunks = chunk_tts_text(text, 450);
+    if chunks.is_empty() {
         anyhow::bail!("Enter text to synthesize");
     }
-    let voices = msedge_tts::voice::get_voices_list()
-        .map_err(|e| anyhow::anyhow!("Edge TTS voice fetch failed (internet required): {e:?}"))?;
-    let selected = voices
-        .iter()
-        .find(|v| v.name.contains(voice_short_name) || v.short_name.as_deref() == Some(voice_short_name))
-        .or_else(|| voices.first())
-        .ok_or_else(|| anyhow::anyhow!("No Edge TTS voices returned"))?;
 
-    let mut config = msedge_tts::tts::SpeechConfig::from(selected);
-    config.rate = rate * 10; // e.g. +2 -> +20%
-    let mut client = msedge_tts::tts::client::connect()
-        .map_err(|e| anyhow::anyhow!("Edge TTS connect failed: {e:?}"))?;
-    let audio = client
-        .synthesize(text, &config)
-        .map_err(|e| anyhow::anyhow!("Edge TTS synthesis failed: {e:?}"))?;
-    std::fs::write(output_mp3, &audio.audio_bytes)?;
-    Ok(())
+    EDGE_TLS_INIT.call_once(|| {
+        kothok_edge_tts::init_tls();
+    });
+
+    let rate_pct = rate * 10;
+    let rate_str = if rate_pct >= 0 {
+        format!("+{rate_pct}%")
+    } else {
+        format!("{rate_pct}%")
+    };
+
+    let mut combined_mp3: Vec<u8> = Vec::new();
+    for chunk in chunks {
+        if stop_flag.load(Ordering::Relaxed) {
+            return Ok(false);
+        }
+        // Sanitize XML-unsafe chars for SSML safety
+        let safe_chunk = chunk
+            .replace('&', " and ")
+            .replace('<', " ")
+            .replace('>', " ");
+
+        let primary = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            kothok_edge_tts::Engine::synthesize(
+                &kothok_edge_tts::EdgeTts,
+                &safe_chunk,
+                voice_short_name,
+                &rate_str,
+                locale,
+            ),
+        )
+        .await;
+
+        let mut chunk_bytes = Vec::new();
+        let primary_err = match primary {
+            Ok(Ok(events)) => {
+                for ev in events {
+                    if let kothok_edge_tts::TtsEvent::Audio(b) = ev {
+                        chunk_bytes.extend_from_slice(&b);
+                    }
+                }
+                if chunk_bytes.is_empty() {
+                    Some("Edge TTS returned empty audio stream".to_string())
+                } else {
+                    None
+                }
+            }
+            Ok(Err(e)) => Some(format!("{e:?}")),
+            Err(_) => Some("Connection timed out after 25s".to_string()),
+        };
+
+        if let Some(err_msg) = primary_err {
+            // Fallback to msedge-tts with hard 25s timeout
+            let v_owned = voice_short_name.to_string();
+            let c_owned = safe_chunk.clone();
+            let fallback_res = tokio::time::timeout(
+                std::time::Duration::from_secs(25),
+                tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+                    let voices = msedge_tts::voice::get_voices_list()
+                        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+                    let selected = voices
+                        .iter()
+                        .find(|v| v.name.contains(&v_owned) || v.short_name.as_deref() == Some(v_owned.as_str()))
+                        .or_else(|| voices.first())
+                        .ok_or_else(|| anyhow::anyhow!("No Edge voices"))?;
+                    let mut config = msedge_tts::tts::SpeechConfig::from(selected);
+                    config.rate = rate * 10;
+                    let mut client = msedge_tts::tts::client::connect()
+                        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+                    let audio = client
+                        .synthesize(&c_owned, &config)
+                        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+                    Ok(audio.audio_bytes)
+                }),
+            )
+            .await;
+
+            match fallback_res {
+                Ok(Ok(Ok(bytes))) if !bytes.is_empty() => chunk_bytes.extend_from_slice(&bytes),
+                _ => anyhow::bail!(
+                    "Edge TTS could not connect ({err_msg}). Check internet or switch to Piper Neural (100% Offline Hindi)!"
+                ),
+            }
+        }
+
+        combined_mp3.extend_from_slice(&chunk_bytes);
+    }
+
+    if combined_mp3.is_empty() {
+        anyhow::bail!("Edge TTS produced no audio bytes");
+    }
+    std::fs::write(output_mp3, &combined_mp3)?;
+    Ok(true)
 }
 
 /// Optional Cloud / Custom OpenAI-compatible TTS (`/v1/audio/speech`).
