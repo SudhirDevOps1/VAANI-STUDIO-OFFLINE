@@ -10,8 +10,6 @@ use tracing::info;
 use crate::database::{Database, InstalledModelRecord};
 use crate::models::catalog::{ModelCatalogItem, ModelKind, find_catalog_item, official_model_catalog};
 
-/// Manages local TinyASR model storage, explicit user-initiated downloads,
-/// gzip decompression, corruption verification, and removal.
 pub struct ModelManager {
     models_dir: PathBuf,
 }
@@ -48,7 +46,13 @@ impl ModelManager {
             .unwrap_or(false)
     }
 
-    /// Total bytes consumed by installed models on disk.
+    pub fn first_installed_by_kind(&self, kind: ModelKind) -> Option<PathBuf> {
+        official_model_catalog()
+            .iter()
+            .find(|c| c.kind == kind && self.local_path(c).exists())
+            .map(|c| self.local_path(c))
+    }
+
     pub fn total_storage_bytes(&self) -> u64 {
         official_model_catalog()
             .iter()
@@ -57,8 +61,6 @@ impl ModelManager {
             .sum()
     }
 
-    /// Explicitly download a single model pack on user consent, decompress `.gz`,
-    /// verify integrity, and register it in SQLite.
     pub async fn download_model<F>(
         &self,
         model_id: &str,
@@ -69,39 +71,52 @@ impl ModelManager {
         F: FnMut(f32),
     {
         let item = find_catalog_item(model_id)
-            .ok_or_else(|| anyhow::anyhow!("Unknown TinyASR model ID: {model_id}"))?;
+            .ok_or_else(|| anyhow::anyhow!("Unknown model ID: {model_id}"))?;
 
         let url = item.download_url();
         info!(model_id, url = %url, "Starting explicit user-initiated model download");
 
         let client = reqwest::Client::builder()
-            .user_agent("VaaniStudio/0.1.0")
+            .user_agent("VaaniStudio/0.6.0")
             .build()?;
         let resp = client.get(&url).send().await?.error_for_status()?;
         let total = resp.content_length().unwrap_or(0);
 
-        let tmp_gz = self.models_dir.join(format!("{}.part", item.remote_filename));
-        let mut gz_file = File::create(&tmp_gz)?;
+        let tmp_dl = self.models_dir.join(format!("{}.part", item.remote_filename));
+        let mut dl_file = File::create(&tmp_dl)?;
         let mut stream = resp.bytes_stream();
         let mut downloaded: u64 = 0;
 
         while let Some(chunk) = stream.next().await {
             let bytes = chunk?;
-            gz_file.write_all(&bytes)?;
+            dl_file.write_all(&bytes)?;
             downloaded += bytes.len() as u64;
             if total > 0 {
                 on_progress((downloaded as f32 / total as f32).min(0.90));
             }
         }
-        gz_file.flush()?;
-        drop(gz_file);
+        dl_file.flush()?;
+        drop(dl_file);
 
-        // Decompress .gz into uncompressed runtime file required by tinyasr
         let target_path = self.local_path(item);
-        let tmp_out = self.models_dir.join(format!("{}.tmp", item.local_filename));
-        let sha256 = decompress_and_hash(&tmp_gz, &tmp_out)?;
-        let _ = std::fs::remove_file(&tmp_gz);
-        std::fs::rename(&tmp_out, &target_path)?;
+        let sha256 = if item.is_gzipped {
+            let tmp_out = self.models_dir.join(format!("{}.tmp", item.local_filename));
+            let hash = decompress_and_hash(&tmp_dl, &tmp_out)?;
+            let _ = std::fs::remove_file(&tmp_dl);
+            std::fs::rename(&tmp_out, &target_path)?;
+            hash
+        } else {
+            let hash = hash_file(&tmp_dl)?;
+            std::fs::rename(&tmp_dl, &target_path)?;
+            hash
+        };
+
+        // Download companion .onnx.json for Piper TTS voices
+        if let Some(json_url) = item.companion_json_url {
+            let json_bytes = client.get(json_url).send().await?.error_for_status()?.bytes().await?;
+            let json_path = self.models_dir.join(format!("{}.json", item.local_filename));
+            std::fs::write(&json_path, &json_bytes)?;
+        }
 
         let size_bytes = std::fs::metadata(&target_path)?.len() as i64;
         let verified = self.verify_model_file(item)?;
@@ -122,7 +137,6 @@ impl ModelManager {
         Ok(record)
     }
 
-    /// Detect corrupted or truncated model files using header & TinyASR loader checks.
     pub fn verify_model_file(&self, item: &ModelCatalogItem) -> anyhow::Result<bool> {
         let path = self.local_path(item);
         if !path.exists() {
@@ -135,14 +149,12 @@ impl ModelManager {
 
         let mut head = [0u8; 16];
         File::open(&path)?.read_exact(&mut head)?;
-        // Reject accidentally un-decompressed gzip files (magic 0x1F 0x8B)
         if head[0] == 0x1F && head[1] == 0x8B {
             return Ok(false);
         }
 
         match item.kind {
             ModelKind::AsrPack => {
-                // If Silero VAD is installed, validate full TinyASR load
                 if self.vad_path().exists() {
                     Ok(tinyasr::Models::load_file(&path, &self.vad_path()).is_ok())
                 } else {
@@ -158,20 +170,47 @@ impl ModelManager {
                 Ok(tinyasr::lid::Model::from_bytes(&bytes).is_ok())
             }
             ModelKind::Paragraph => Ok(&head[0..4] == b"TPAR"),
+            ModelKind::WhisperCpp => {
+                // GGML magic bytes ("ggml" / "lmgg")
+                Ok(meta.len() > 1_000_000 && (&head[0..4] == b"lmgg" || &head[0..4] == b"ggml"))
+            }
+            ModelKind::PiperTts => {
+                let json_ok = self.models_dir.join(format!("{}.json", item.local_filename)).exists();
+                Ok(meta.len() > 1_000_000 && json_ok)
+            }
         }
     }
 
-    /// Remove an installed model from disk and SQLite.
     pub fn remove_model(&self, model_id: &str, db: &Database) -> anyhow::Result<()> {
         if let Some(item) = find_catalog_item(model_id) {
             let path = self.local_path(item);
             if path.exists() {
-                std::fs::remove_file(path)?;
+                std::fs::remove_file(&path)?;
+            }
+            if item.companion_json_url.is_some() {
+                let jp = self.models_dir.join(format!("{}.json", item.local_filename));
+                if jp.exists() {
+                    let _ = std::fs::remove_file(jp);
+                }
             }
         }
         db.remove_installed_model(model_id)?;
         Ok(())
     }
+}
+
+fn hash_file(path: &Path) -> anyhow::Result<String> {
+    let mut f = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hex::encode(hasher.finalize()))
 }
 
 fn decompress_and_hash(gz_path: &Path, out_path: &Path) -> anyhow::Result<String> {
@@ -180,7 +219,6 @@ fn decompress_and_hash(gz_path: &Path, out_path: &Path) -> anyhow::Result<String
     let mut out = File::create(out_path)?;
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
-
     loop {
         let n = decoder.read(&mut buf)?;
         if n == 0 {

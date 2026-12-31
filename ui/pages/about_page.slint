@@ -2,10 +2,11 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../themes/tokens.slint";
 
 export component AboutPage inherits Rectangle {
-    in property <string> app-version: "0.5.0";
+    in property <string> app-version: "0.6.0";
     in property <string> tinyasr-api-version: "v10";
     in property <string> update-status-text: "v0.5.0";
     callback check-updates-now();
+    callback open-external-url(string);
 
     background: transparent;
 
@@ -55,6 +56,27 @@ export component AboutPage inherits Rectangle {
                                 Image { source: @image-url("../icons/refresh.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
                                 Text { text: "Check Updates"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
                             }
+                        }
+                    }
+
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+
+                        for link in [
+                            { label: "Star on GitHub", url: "https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE" },
+                            { label: "Showcase Website", url: "https://sudhirdevops1.github.io/VAANI-STUDIO-OFFLINE/" },
+                            { label: "TinyASR (HF)", url: "https://huggingface.co/TelegramMessenger/TinyASR" },
+                            { label: "Whisper.cpp (HF)", url: "https://huggingface.co/ggerganov/whisper.cpp" },
+                            { label: "Piper Hindi TTS (HF)", url: "https://huggingface.co/rhasspy/piper-voices" },
+                        ] : Rectangle {
+                            height: 30px; border-radius: 7px;
+                            background: lk-ta.pressed ? #1E40AF : (lk-ta.has-hover ? Theme.bg-hover : Theme.bg-pill);
+                            border-width: 1px; border-color: Theme.border-accent;
+                            animate background { duration: 130ms; easing: ease-out; }
+                            lk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-external-url(link.url); } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: link.label + " ↗"; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
                         }
                     }
 

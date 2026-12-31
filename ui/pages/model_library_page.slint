@@ -10,6 +10,7 @@ export component ModelLibraryPage inherits Rectangle {
     callback verify-model(string);
     callback remove-model(string);
     callback quick-setup-models();
+    callback open-model-source(string);
 
     background: transparent;
 
@@ -34,7 +35,7 @@ export component ModelLibraryPage inherits Rectangle {
                     alignment: center;
                     horizontal-stretch: 1;
                     spacing: 4px;
-                    Text { text: "TinyASR Model Library (Official HuggingFace TelegramMessenger/TinyASR)"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
+                    Text { text: "Model Library — TinyASR, Whisper.cpp (Hindi/99 Langs) & Piper Neural Hindi TTS"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
                     Text { text: root.model-notice != "" ? root.model-notice : "How it works: Install Silero VAD (required speech detector) + any Language Pack below. TinyLID & TinyPar are optional add-ons."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                     Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; }
                 }
@@ -105,6 +106,14 @@ export component ModelLibraryPage inherits Rectangle {
 
                             HorizontalLayout {
                                 spacing: 8px;
+
+                                Rectangle {
+                                    height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
+                                    background: src-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                                    border-width: 1px; border-color: Theme.border-subtle;
+                                    src-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-model-source(m.source-url); } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Source ↗"; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                                }
 
                                 if !m.installed && !m.downloading : Rectangle {
                                     height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px; background: Theme.accent-blue;

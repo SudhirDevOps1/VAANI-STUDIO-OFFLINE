@@ -991,7 +991,11 @@ fn main() -> anyhow::Result<()> {
 
     {
         let url_store = Arc::clone(&latest_update_url);
-        ui.on_open_update_url(move || {
+        ui.on_open_external_url(move |url| {
+        vaani_studio::updater::open_url_in_browser(&url);
+    });
+
+    ui.on_open_update_url(move || {
             let url = url_store.lock().clone();
             vaani_studio::updater::open_url_in_browser(&url);
         });
@@ -1284,7 +1288,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.5.0 UI started");
+    info!("Vaani Studio v0.6.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -1428,6 +1432,7 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
                 progress: if installed { 1.0 } else { 0.0 },
                 status_text: if installed { "Installed locally" } else { "Not downloaded" }.into(),
                 required_core: m.required_core,
+                source_url: m.source_url.into(),
             }
         })
         .collect();

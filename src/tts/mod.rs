@@ -141,3 +141,40 @@ pub async fn synthesize_cloud_api(req: &TtsRequest, output_file: &Path) -> anyho
     std::fs::write(output_file, &bytes)?;
     Ok(())
 }
+
+/// Optional offline neural Hindi/English TTS using `piper` CLI + downloaded `.onnx` voice.
+pub fn synthesize_piper_wav(
+    text: &str,
+    model_onnx_path: &Path,
+    output_wav: &Path,
+) -> anyhow::Result<()> {
+    use std::io::Write;
+    use std::process::Stdio;
+    if text.trim().is_empty() {
+        anyhow::bail!("Enter text to synthesize");
+    }
+    if !model_onnx_path.exists() {
+        anyhow::bail!("Piper voice model not installed. Download a Piper Hindi voice in Model Manager.");
+    }
+    let mut child = Command::new("piper")
+        .args([
+            "--model",
+            model_onnx_path.to_str().unwrap_or_default(),
+            "--output_file",
+            output_wav.to_str().unwrap_or_default(),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|_| anyhow::anyhow!("piper.exe not found in PATH. Install from https://github.com/rhasspy/piper/releases"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(text.as_bytes())?;
+    }
+    let out = child.wait_with_output()?;
+    if !out.status.success() {
+        anyhow::bail!("Piper TTS failed: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    Ok(())
+}

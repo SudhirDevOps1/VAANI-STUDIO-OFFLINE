@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.5.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.6.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -144,6 +144,7 @@ export component AppWindow inherits Window {
     // v0.4.0 Callbacks
     callback check-updates-now();
     callback open-update-url();
+    callback open-external-url(string);
     callback save-api-settings(string, string, string, string, string);
     callback tts-speak-now(string, int, int, bool);
     callback tts-export-audio(string, int, int, bool);
@@ -273,6 +274,7 @@ export component AppWindow inherits Window {
                     verify-model(id) => { root.model-verify(id); }
                     remove-model(id) => { root.model-remove(id); }
                     quick-setup-models => { root.quick-setup-models(); }
+                    open-model-source(u) => { root.open-external-url(u); }
                 }
 
                 if root.active-page == 6 : LanguageManagementPage {
@@ -320,6 +322,7 @@ export component AppWindow inherits Window {
                     toggle-minimize-to-tray => { root.toggle-minimize-to-tray(); }
                     toggle-paragraphing => { root.toggle-paragraphing(); }
                     check-updates-now => { root.check-updates-now(); }
+                    open-external-url(u) => { root.open-external-url(u); }
                     save-api-settings(u, k, s, t, v) => { root.save-api-settings(u, k, s, t, v); }
                     clear-all-history => { root.clear-all-history(); }
                 }
@@ -328,6 +331,7 @@ export component AppWindow inherits Window {
                     tinyasr-api-version: root.tinyasr-api-version;
                     update-status-text: root.update-status-text;
                     check-updates-now => { root.check-updates-now(); }
+                    open-external-url(u) => { root.open-external-url(u); }
                 }
 
                 if root.active-page == 11 : TtsStudioPage {
