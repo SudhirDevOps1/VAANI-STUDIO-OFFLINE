@@ -13,7 +13,8 @@ import { PerformancePage } from "pages/performance_page.slint";
 import { SettingsPage } from "pages/settings_page.slint";
 import { AboutPage } from "pages/about_page.slint";
 import { TtsStudioPage } from "pages/tts_studio_page.slint";
-import { MediaToolsPage } from "pages/media_tools_page.slint";
+import { VideoStudioPage } from "pages/video_studio_page.slint";
+import { AudioCutterPage } from "pages/audio_cutter_page.slint";
 import { TranslatePage } from "pages/translate_page.slint";
 
 export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
@@ -43,9 +44,10 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.13.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.14.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
+    in-out property <string> active-language-code: "hi";
     in property <string> language-mode-badge: "Manual";
     in property <string> total-transcriptions-text: "0";
     in property <string> audio-processed-text: "0 B";
@@ -91,9 +93,25 @@ export component AppWindow inherits Window {
     in property <string> tts-status: "Select Windows SAPI, Piper Neural (Hindi Offline), Edge Neural (Free), or Cloud API.";
     in property <bool> tts-speaking: false;
 
-    // Media Studio State
+    // Video -> Audio Studio State (Page 12)
+    in property <string> selected-video-path: "";
+    in property <string> video-name: "";
+    in property <string> video-duration: "—";
+    in property <string> video-size: "—";
+    in property <string> video-format: "";
+    in property <bool> has-video-thumbnail: false;
+    in property <image> video-thumbnail;
+    in property <string> video-status: "Select any Video (MP4, MKV, MOV, WEBM, AVI) to see thumbnail, duration, extract FULL audio, play, or transcribe.";
+    in property <string> extract-time-label: "";
+    in property <bool> media-is-playing: false;
+
+    // Audio Cutter & Mastering State (Page 14)
     in property <string> selected-media-path: "";
-    in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
+    in property <string> cutter-audio-name: "";
+    in property <string> cutter-audio-duration: "—";
+    in property <string> cutter-audio-size: "—";
+    in property <string> cutter-audio-format: "";
+    in property <string> media-status: "Choose any Audio file (WAV, MP3, FLAC, OGG, M4A) to listen, cut clips, or master vocals 100% offline.";
     in property <bool> whisper-engine-installed: false;
     in property <bool> vosk-engine-installed: false;
     in property <string> hardware-summary: "Detecting PC hardware...";
@@ -180,6 +198,13 @@ export component AppWindow inherits Window {
     callback translate-swap();
     callback translate-copy();
     callback media-transcribe-vosk();
+    callback video-pick-file();
+    callback video-open-player();
+    callback video-play-audio();
+    callback video-extract-full();
+    callback video-transcribe-full(string, int);
+    callback cutter-play-audio();
+    callback media-stop-playback();
     callback media-pick-file();
     callback media-extract-video(string, string);
     callback media-cut-clip(string, string, bool);
@@ -272,6 +297,8 @@ export component AppWindow inherits Window {
                     jobs: root.audio-jobs;
                     is-processing: root.is-batch-processing;
                     stt-engine <=> root.stt-engine;
+                    active-lang-code <=> root.active-language-code;
+                    select-language(c) => { root.select-language(c); }
                     selected-whisper-model <=> root.selected-whisper-model;
                     selected-vosk-model <=> root.selected-vosk-model;
                     whisper-engine-installed: root.whisper-engine-installed;
@@ -400,22 +427,45 @@ export component AppWindow inherits Window {
                     open-model-manager => { root.active-page = 5; }
                 }
 
-                if root.active-page == 12 : MediaToolsPage {
-                    selected-media-path: root.selected-media-path;
-                    media-status: root.media-status;
+                if root.active-page == 12 : VideoStudioPage {
+                    ui-hindi: root.ui-hindi;
+                    video-path: root.selected-video-path;
+                    video-name: root.video-name;
+                    video-duration: root.video-duration;
+                    video-size: root.video-size;
+                    video-format: root.video-format;
+                    has-thumbnail: root.has-video-thumbnail;
+                    video-thumbnail: root.video-thumbnail;
+                    video-status: root.video-status;
+                    extract-time-label: root.extract-time-label;
+                    is-playing: root.media-is-playing;
                     ffmpeg-available: root.ffmpeg-available;
                     whisper-engine-installed: root.whisper-engine-installed;
                     vosk-engine-installed: root.vosk-engine-installed;
-                    pick-media-file => { root.media-pick-file(); }
-                    extract-video-audio(s, e) => { root.media-extract-video(s, e); }
+                    pick-video-file => { root.video-pick-file(); }
+                    open-video-player => { root.video-open-player(); }
+                    play-video-audio => { root.video-play-audio(); }
+                    stop-playback => { root.media-stop-playback(); }
+                    extract-full-audio => { root.video-extract-full(); }
+                    transcribe-full-video(lang, eng) => { root.video-transcribe-full(lang, eng); }
+                    install-whisper-engine => { root.media-install-whisper(); }
+                    install-vosk-engine => { root.install-vosk-engine(); }
+                }
+
+                if root.active-page == 14 : AudioCutterPage {
+                    ui-hindi: root.ui-hindi;
+                    audio-path: root.selected-media-path;
+                    audio-name: root.cutter-audio-name;
+                    audio-duration: root.cutter-audio-duration;
+                    audio-size: root.cutter-audio-size;
+                    audio-format: root.cutter-audio-format;
+                    is-playing: root.media-is-playing;
+                    cutter-status: root.media-status;
+                    pick-audio-file => { root.media-pick-file(); }
+                    play-audio-preview => { root.cutter-play-audio(); }
+                    stop-playback => { root.media-stop-playback(); }
                     cut-audio-clip(s, e, n) => { root.media-cut-clip(s, e, n); }
                     master-vocal-audio(vp, ts) => { root.media-master-vocal(vp, ts); }
-                    extract-and-transcribe(s, e) => { root.media-extract-and-transcribe(s, e); }
-                    transcribe-via-cloud-api => { root.media-transcribe-cloud(); }
-                    transcribe-via-whisper => { root.media-transcribe-whisper(); }
-                    install-whisper-engine => { root.media-install-whisper(); }
-                    transcribe-via-vosk => { root.media-transcribe-vosk(); }
-                    install-vosk-engine => { root.install-vosk-engine(); }
                 }
 
                 if root.active-page == 13 : TranslatePage {

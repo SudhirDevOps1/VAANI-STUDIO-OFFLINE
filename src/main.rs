@@ -313,7 +313,7 @@ fn main() -> anyhow::Result<()> {
         let rt_bg = Arc::clone(&rt);
         ui.on_browse_audio_files(move || {
             let files = rfd::FileDialog::new()
-                .add_filter("Audio Files", &["wav", "mp3", "flac", "ogg", "m4a"])
+                .add_filter("Audio & Video Files", &["wav", "mp3", "flac", "ogg", "m4a", "mp4", "mkv", "mov", "webm", "avi"])
                 .pick_files();
             let Some(paths) = files else { return; };
             if paths.is_empty() {
@@ -1526,14 +1526,20 @@ fn main() -> anyhow::Result<()> {
     // Media & Clip Studio Callbacks
     {
         let w = ui.as_weak();
+        let b_mp = Arc::clone(&backend);
         ui.on_media_pick_file(move || {
             if let Some(path) = rfd::FileDialog::new()
-                .add_filter("Video & Audio", &["mp4", "mkv", "mov", "webm", "avi", "wav", "mp3", "flac", "ogg", "m4a"])
+                .add_filter("Audio Files", &["wav", "mp3", "flac", "ogg", "m4a"])
                 .pick_file()
             {
+                let meta = vaani_studio::media::probe_media_and_thumbnail(&path, &b_mp.data_dir);
                 if let Some(app) = w.upgrade() {
                     app.set_selected_media_path(path.to_string_lossy().to_string().into());
-                    app.set_media_status("Media file loaded. Set start/end seconds or extract audio.".into());
+                    app.set_cutter_audio_name(meta.file_name.into());
+                    app.set_cutter_audio_duration(meta.duration_label.into());
+                    app.set_cutter_audio_size(meta.size_label.into());
+                    app.set_cutter_audio_format(meta.format_label.into());
+                    app.set_media_status("Audio loaded! Click Play Audio to listen, or cut / master offline.".into());
                 }
             }
         });
@@ -2015,7 +2021,280 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.13.0 UI started");
+    // Video -> Audio Studio (Page 12) + Audio Cutter Playback (Page 14)
+    let media_stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let sf = Arc::clone(&media_stop_flag);
+        let w = ui.as_weak();
+        ui.on_media_stop_playback(move || {
+            sf.store(true, Ordering::SeqCst);
+            if let Some(app) = w.upgrade() {
+                app.set_media_is_playing(false);
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_v = Arc::clone(&rt);
+        ui.on_video_pick_file(move || {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Video Files", &["mp4", "mkv", "mov", "webm", "avi", "m4v"])
+                .pick_file()
+            {
+                if let Some(app) = w.upgrade() {
+                    app.set_selected_video_path(path.to_string_lossy().to_string().into());
+                    app.set_video_status("Loading video thumbnail & duration...".into());
+                    app.set_extract_time_label("".into());
+                }
+                let data_dir = b.data_dir.clone();
+                let w_cb = w.clone();
+                rt_v.spawn_blocking(move || {
+                    let meta = vaani_studio::media::probe_media_and_thumbnail(&path, &data_dir);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() {
+                            app.set_video_name(meta.file_name.into());
+                            app.set_video_duration(meta.duration_label.into());
+                            app.set_video_size(meta.size_label.into());
+                            app.set_video_format(meta.format_label.into());
+                            if let Some(tp) = meta.thumbnail_path {
+                                if let Ok(img) = slint::Image::load_from_path(&tp) {
+                                    app.set_video_thumbnail(img);
+                                    app.set_has_video_thumbnail(true);
+                                }
+                            } else {
+                                app.set_has_video_thumbnail(false);
+                            }
+                            app.set_video_status("Video ready! Watch, Listen, Extract FULL Audio, or Transcribe FULL Video below.".into());
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        ui.on_video_open_player(move || {
+            if let Some(app) = w.upgrade() {
+                let p = std::path::PathBuf::from(app.get_selected_video_path().to_string());
+                if p.exists() {
+                    vaani_studio::media::open_in_system_player(&p);
+                } else {
+                    app.set_video_status("Choose a video file first.".into());
+                }
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_p = Arc::clone(&rt);
+        let sf = Arc::clone(&media_stop_flag);
+        ui.on_video_play_audio(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_video_path().to_string());
+            if !src.exists() { app.set_video_status("Choose a video file first.".into()); return; }
+            sf.store(false, Ordering::SeqCst);
+            app.set_media_is_playing(true);
+            app.set_video_status("Preparing audio preview...".into());
+            let tmp_wav = b.data_dir.join("video_listen_preview.wav");
+            let w_cb = w.clone();
+            let sf_cb = Arc::clone(&sf);
+            rt_p.spawn_blocking(move || {
+                let res = vaani_studio::media::extract_audio_from_video(&src, &tmp_wav, None, None)
+                    .and_then(|_| {
+                        let w_pl = w_cb.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_pl.upgrade() { app.set_video_status("Playing video audio... (click Stop Audio to stop)".into()); }
+                        });
+                        vaani_studio::tts::play_audio_file_cancellable(&tmp_wav, sf_cb)
+                    });
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_media_is_playing(false);
+                        if let Err(e) = res { app.set_video_status(SharedString::from(format!("Playback error: {e}"))); }
+                        else { app.set_video_status("Playback finished.".into()); }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_p = Arc::clone(&rt);
+        let sf = Arc::clone(&media_stop_flag);
+        ui.on_cutter_play_audio(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() { app.set_media_status("Choose an audio file first.".into()); return; }
+            sf.store(false, Ordering::SeqCst);
+            app.set_media_is_playing(true);
+            app.set_media_status("Playing audio... (click Stop to cancel)".into());
+            let w_cb = w.clone();
+            let sf_cb = Arc::clone(&sf);
+            rt_p.spawn_blocking(move || {
+                let res = vaani_studio::tts::play_audio_file_cancellable(&src, sf_cb);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_media_is_playing(false);
+                        if let Err(e) = res { app.set_media_status(SharedString::from(format!("Playback error: {e}"))); }
+                        else { app.set_media_status("Playback finished.".into()); }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_ex = Arc::clone(&rt);
+        ui.on_video_extract_full(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_video_path().to_string());
+            if !src.exists() { app.set_video_status("Choose a video file first.".into()); return; }
+            let Some(dest) = rfd::FileDialog::new().set_file_name("extracted-full-audio.wav").save_file() else { return; };
+            app.set_video_status("Extracting FULL audio track from video...".into());
+            let w_cb = w.clone();
+            rt_ex.spawn_blocking(move || {
+                let res = vaani_studio::media::extract_audio_from_video(&src, &dest, None, None);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        match res {
+                            Ok(elapsed) => {
+                                app.set_extract_time_label(SharedString::from(format!("Extracted in {elapsed:.1}s ✓")));
+                                app.set_video_status(SharedString::from(format!("Saved FULL audio ({elapsed:.1}s) to {}", dest.display())));
+                            }
+                            Err(e) => app.set_video_status(SharedString::from(format!("{e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_vt = Arc::clone(&rt);
+        ui.on_video_transcribe_full(move |lang_code, engine_id| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_video_path().to_string());
+            if !src.exists() { app.set_video_status("Choose a video file first.".into()); return; }
+            let orig_name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Video Transcript".into());
+            let lang_s = lang_code.to_string();
+            let data_dir = b.data_dir.clone();
+            let tmp_wav = data_dir.join("video_full_transcribe.wav");
+            let b_cb = Arc::clone(&b);
+            let w_cb = w.clone();
+            app.set_video_status("Step 1/2: Extracting FULL audio from video (no 30s cutoff)...".into());
+
+            rt_vt.spawn(async move {
+                let src_c = src.clone();
+                let tmp_c = tmp_wav.clone();
+                let ex_res = tokio::task::spawn_blocking(move || {
+                    vaani_studio::media::extract_audio_from_video(&src_c, &tmp_c, None, None)
+                }).await;
+
+                let elapsed = match ex_res {
+                    Ok(Ok(e)) => e,
+                    Ok(Err(e)) => {
+                        let msg = format!("{e}");
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_video_status(msg.into()); }
+                        });
+                        return;
+                    }
+                    Err(e) => {
+                        let msg = format!("Extract task error: {e}");
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() { app.set_video_status(msg.into()); }
+                        });
+                        return;
+                    }
+                };
+
+                let w_mid = w_cb.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_mid.upgrade() {
+                        app.set_extract_time_label(SharedString::from(format!("Extracted in {elapsed:.1}s ✓")));
+                        app.set_video_status("Step 2/2: Transcribing FULL video audio... (please wait)".into());
+                    }
+                });
+
+                let text_res: anyhow::Result<String> = match engine_id {
+                    1 => {
+                        let mp = b_cb.model_manager.first_installed_by_kind(ModelKind::WhisperCpp);
+                        match mp {
+                            Some(model_path) => {
+                                let dd = data_dir.clone();
+                                let tw = tmp_wav.clone();
+                                let ls = lang_s.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&dd, &model_path, &tw, &ls)
+                                }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                            }
+                            None => Err(anyhow::anyhow!("Download a Whisper.cpp model in Model Manager first.")),
+                        }
+                    }
+                    2 => {
+                        let md = b_cb.model_manager.first_installed_by_kind(ModelKind::Vosk);
+                        match md {
+                            Some(model_dir) => {
+                                let dd = data_dir.clone();
+                                let tw = tmp_wav.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    vaani_studio::asr::vosk_runner::transcribe_with_vosk(&dd, &model_dir, &tw)
+                                }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                            }
+                            None => Err(anyhow::anyhow!("Download a Vosk model in Model Manager first.")),
+                        }
+                    }
+                    3 => {
+                        let cfg = b_cb.settings.lock().clone();
+                        vaani_studio::asr::cloud::transcribe_via_cloud_api(
+                            &tmp_wav, &cfg.api_base_url, &cfg.api_key, &cfg.cloud_stt_model, Some(&lang_s)
+                        ).await
+                    }
+                    _ => {
+                        let b_in = Arc::clone(&b_cb);
+                        let tw = tmp_wav.clone();
+                        let ls = lang_s.clone();
+                        tokio::task::spawn_blocking(move || {
+                            let engine = b_in.ensure_engine_for_language(&ls)?;
+                            let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                            let out = transcribe_audio_file_job(&tw, &engine, None, &ls, false, &cancel, |_| {})?;
+                            Ok(out.transcript_text)
+                        }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                    }
+                };
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        match text_res {
+                            Ok(text) => {
+                                let wc = text.split_whitespace().count();
+                                let lang_name = find_language(&lang_s).map(|l| l.name).unwrap_or("Hindi");
+                                let _ = b_cb.save_live_record(&text, &[], 0.0, &lang_s);
+                                app.set_editor_title(orig_name.into());
+                                app.set_editor_text(text.into());
+                                app.set_editor_metadata(SharedString::from(format!("Language: {lang_name} • Words: {wc} • Source: Full Video")));
+                                app.set_video_status(SharedString::from(format!("Full video transcribed ({wc} words)! Opened in Editor.")));
+                                app.set_active_page(3);
+                                refresh_all_ui(&app, &b_cb);
+                            }
+                            Err(e) => app.set_video_status(SharedString::from(format!("Transcription failed: {e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.14.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -2102,6 +2381,7 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
         .map(|l| l.name)
         .unwrap_or("Hindi");
     ui.set_active_language_name(lang_name.into());
+    ui.set_active_language_code(cfg.active_language_code.clone().into());
     ui.set_language_mode_badge(if cfg.auto_detect_language { "Auto Detect" } else { "Manual" }.into());
     ui.set_auto_detect_language(cfg.auto_detect_language);
     ui.set_worker_threads(cfg.worker_threads as i32);

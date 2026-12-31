@@ -1,0 +1,282 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/tokens.slint";
+
+export component VideoStudioPage inherits Rectangle {
+    in property <bool> ui-hindi: false;
+    in property <string> video-path: "";
+    in property <string> video-name: "";
+    in property <string> video-duration: "—";
+    in property <string> video-size: "—";
+    in property <string> video-format: "";
+    in property <bool> has-thumbnail: false;
+    in property <image> video-thumbnail;
+    in property <string> video-status: "Select any Video (MP4, MKV, MOV, WEBM, AVI) to see thumbnail, duration, extract FULL audio, play, or transcribe.";
+    in property <string> extract-time-label: "";
+    in property <bool> is-playing: false;
+    in property <bool> ffmpeg-available: false;
+    in property <bool> whisper-engine-installed: false;
+    in property <bool> vosk-engine-installed: false;
+
+    // In-page Language & STT Engine pickers (independent & instant!)
+    in-out property <string> video-lang-code: "hi";
+    // 0 = TinyASR (Built-in), 1 = Whisper.cpp, 2 = Vosk, 3 = Cloud API
+    in-out property <int> video-stt-engine: 0;
+
+    callback pick-video-file();
+    callback open-video-player();
+    callback play-video-audio();
+    callback stop-playback();
+    callback extract-full-audio();
+    callback transcribe-full-video(string, int);
+    callback install-whisper-engine();
+    callback install-vosk-engine();
+
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+
+            // Header Card
+            Rectangle {
+                height: 72px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px;
+                    alignment: space-between;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text {
+                            text: root.ui-hindi ? "वीडियो → ऑडियो और फुल वीडियो ट्रांसक्रिप्शन स्टूडियो" : "Video → Audio & Full Video Transcription Studio";
+                            color: Theme.text-primary; font-size: 15px; font-weight: 700;
+                        }
+                        Text { text: root.video-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
+                    }
+
+                    Rectangle {
+                        height: 36px; y: (parent.height - self.height) / 2; border-radius: 8px; background: Theme.accent-blue;
+                        pk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-video-file(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px; spacing: 6px;
+                            Image { source: @image-url("../icons/film.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                            Text { text: root.ui-hindi ? "वीडियो चुनें" : "Choose Video File"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Video Preview Card (Thumbnail + Name + Duration + Play Controls)
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 16px;
+
+                    // Real Video Thumbnail Preview Box
+                    Rectangle {
+                        width: 220px;
+                        height: 124px;
+                        border-radius: 10px;
+                        background: Theme.bg-inset;
+                        border-width: 1px;
+                        border-color: Theme.border-accent;
+                        clip: true;
+
+                        if root.has-thumbnail : Image {
+                            source: root.video-thumbnail;
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        }
+
+                        if !root.has-thumbnail : VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                alignment: center;
+                                Image { source: @image-url("../icons/film.svg"); colorize: Theme.accent-purple; width: 32px; height: 32px; }
+                            }
+                            Text { text: root.video-name != "" ? "Video Loaded" : "No Video Selected"; color: Theme.text-muted; font-size: 11px; horizontal-alignment: center; }
+                        }
+
+                        // Duration Pill Overlay on Thumbnail
+                        if root.video-duration != "—" : Rectangle {
+                            x: parent.width - self.width - 8px;
+                            y: parent.height - self.height - 8px;
+                            height: 20px;
+                            border-radius: 5px;
+                            background: #000000.transparentize(0.25);
+                            HorizontalLayout {
+                                padding-left: 6px; padding-right: 6px;
+                                Text { text: root.video-duration; color: #FFFFFF; font-size: 10.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    // Video Metadata + Playback & Extract Controls
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: center;
+
+                        Text {
+                            text: root.video-name != "" ? root.video-name : "Choose an MP4, MKV, MOV, WEBM, or AVI video file above";
+                            color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 14px;
+                            Text { text: "Duration: " + root.video-duration; color: Theme.accent-cyan; font-size: 12px; font-weight: 600; }
+                            Text { text: "Size: " + root.video-size; color: Theme.text-secondary; font-size: 12px; }
+                            if root.video-format != "" : Text { text: "Format: " + root.video-format; color: Theme.text-secondary; font-size: 12px; }
+                            if root.extract-time-label != "" : Text { text: root.extract-time-label; color: Theme.accent-emerald; font-size: 12px; font-weight: 600; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            Rectangle {
+                                height: 32px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-accent;
+                                pv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-video-player(); } }
+                                HorizontalLayout {
+                                    padding-left: 12px; padding-right: 12px; spacing: 6px;
+                                    Image { source: @image-url("../icons/play.svg"); colorize: Theme.accent-cyan; width: 13px; height: 13px; y: (parent.height - self.height) / 2; }
+                                    Text { text: "Watch Video"; color: Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px; border-radius: 8px;
+                                background: root.is-playing ? #DC2626 : Theme.accent-emerald.transparentize(0.8);
+                                border-width: 1px; border-color: root.is-playing ? #EF4444 : Theme.accent-emerald;
+                                pa-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        if root.is-playing { root.stop-playback(); } else { root.play-video-audio(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px; padding-right: 12px; spacing: 6px;
+                                    Image { source: root.is-playing ? @image-url("../icons/square.svg") : @image-url("../icons/volume.svg"); colorize: #FFFFFF; width: 13px; height: 13px; y: (parent.height - self.height) / 2; }
+                                    Text { text: root.is-playing ? "Stop Audio" : "Listen Audio"; color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center; }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 32px; border-radius: 8px; background: Theme.grad-purple-btn;
+                                ex-ta := TouchArea { mouse-cursor: pointer; clicked => { root.extract-full-audio(); } }
+                                HorizontalLayout {
+                                    padding-left: 14px; padding-right: 14px; spacing: 6px;
+                                    Image { source: @image-url("../icons/download.svg"); colorize: #FFFFFF; width: 13px; height: 13px; y: (parent.height - self.height) / 2; }
+                                    Text { text: "Extract FULL Audio (WAV/MP3)"; color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Full Video Transcription Controls (Pick Language + Pick Engine RIGHT HERE!)
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    Text {
+                        text: root.ui-hindi ? "फुल वीडियो से टेक्स्ट निकालें (भाषा और इंजन यहीं से चुनें — पूरा वीडियो ट्रांसक्राइब होगा)" : "Transcribe FULL Video (Pick Video Language & Engine Right Here — Zero 30s Cutoff!)";
+                        color: Theme.text-primary; font-size: 13.5px; font-weight: 700;
+                    }
+
+                    // Language Picker Row
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Video Lang:"; width: 78px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                        for l in [
+                            { c: "hi", n: "Hindi" }, { c: "en", n: "English" }, { c: "mr", n: "Marathi" },
+                            { c: "bn", n: "Bengali" }, { c: "pa", n: "Punjabi" }, { c: "gu", n: "Gujarati" },
+                            { c: "ta", n: "Tamil" }, { c: "te", n: "Telugu" }, { c: "ur", n: "Urdu" },
+                        ] : Rectangle {
+                            height: 28px; horizontal-stretch: 1; border-radius: 6px;
+                            background: root.video-lang-code == l.c ? Theme.accent-blue : Theme.bg-pill;
+                            vl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.video-lang-code = l.c; } }
+                            Text { text: l.n; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    // STT Engine Picker Row
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "STT Engine:"; width: 78px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                        for eng in [
+                            { id: 0, label: "TinyASR (Fast Offline)" },
+                            { id: 1, label: "Whisper.cpp (Best for Songs/Hinglish)" },
+                            { id: 2, label: "Vosk Kaldi (Offline)" },
+                            { id: 3, label: "Cloud API" },
+                        ] : Rectangle {
+                            height: 30px; horizontal-stretch: 1; border-radius: 7px;
+                            background: root.video-stt-engine == eng.id ? Theme.accent-purple : Theme.bg-pill;
+                            ve-ta := TouchArea { mouse-cursor: pointer; clicked => { root.video-stt-engine = eng.id; } }
+                            Text { text: eng.label; color: #FFFFFF; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 38px; border-radius: 9px; background: Theme.accent-blue;
+                            tr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-full-video(root.video-lang-code, root.video-stt-engine); } }
+                            HorizontalLayout {
+                                padding-left: 18px; padding-right: 18px; spacing: 8px;
+                                Image { source: @image-url("../icons/mic.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                Text { text: root.ui-hindi ? "पूरा वीडियो ट्रांसक्राइब करें →" : "Transcribe FULL Video →"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+
+                        if root.video-stt-engine == 1 && !root.whisper-engine-installed : Rectangle {
+                            height: 38px; border-radius: 9px; background: Theme.accent-emerald.transparentize(0.82); border-width: 1px; border-color: Theme.accent-emerald;
+                            iw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-whisper-engine(); } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Install Whisper.cpp Engine"; color: Theme.accent-emerald; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
+                        }
+
+                        if root.video-stt-engine == 2 && !root.vosk-engine-installed : Rectangle {
+                            height: 38px; border-radius: 9px; background: Theme.accent-amber.transparentize(0.82); border-width: 1px; border-color: Theme.accent-amber;
+                            iv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-vosk-engine(); } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Install Vosk Engine"; color: Theme.accent-amber; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
+                        }
+                    }
+
+                    Text {
+                        text: "Tip: For songs with background music or Hinglish videos, Whisper.cpp Small or Large-v3-Turbo Q5 gives much better accuracy than speech-only VAD models. FFmpeg: " + (root.ffmpeg-available ? "Detected ✓" : "Not found (`winget install Gyan.FFmpeg`)");
+                        color: Theme.text-muted; font-size: 11px; wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

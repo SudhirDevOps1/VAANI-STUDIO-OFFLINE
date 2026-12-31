@@ -7,6 +7,7 @@ export component AudioTranscriptionPage inherits Rectangle {
     in property <bool> is-processing: false;
     // 0 = TinyASR (Built-in Fast Offline), 1 = Whisper.cpp (High Accuracy), 2 = Vosk (Offline Kaldi)
     in-out property <int> stt-engine: 0;
+    in-out property <string> active-lang-code: "hi";
     // Manual Whisper model picker: 0=Auto, 1=Tiny, 2=Base, 3=Small, 4=Large-v3-Turbo Q5, 5=Medium
     in-out property <int> selected-whisper-model: 0;
     // Manual Vosk model picker: 0=Hindi Small, 1=Indian English Small
@@ -22,6 +23,7 @@ export component AudioTranscriptionPage inherits Rectangle {
     callback install-whisper-engine();
     callback install-vosk-engine();
     callback open-model-manager();
+    callback select-language(string);
 
     background: transparent;
 
@@ -75,6 +77,22 @@ export component AudioTranscriptionPage inherits Rectangle {
                             vertical-alignment: center;
                             overflow: elide;
                         }
+                    }
+                }
+
+                // In-Page Language Selector (choose English, Hindi, etc. right here!)
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Audio Lang:"; width: 78px; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                    for l in [
+                        { c: "hi", n: "Hindi" }, { c: "en", n: "English" }, { c: "mr", n: "Marathi" },
+                        { c: "bn", n: "Bengali" }, { c: "pa", n: "Punjabi" }, { c: "gu", n: "Gujarati" },
+                        { c: "ta", n: "Tamil" }, { c: "te", n: "Telugu" }, { c: "ur", n: "Urdu" },
+                    ] : Rectangle {
+                        height: 26px; horizontal-stretch: 1; border-radius: 6px;
+                        background: root.active-lang-code == l.c ? Theme.accent-blue : Theme.bg-pill;
+                        al-ta := TouchArea { mouse-cursor: pointer; clicked => { root.active-lang-code = l.c; root.select-language(l.c); } }
+                        Text { text: l.n; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
 
@@ -164,7 +182,7 @@ export component AudioTranscriptionPage inherits Rectangle {
                         : "Audio Transcription Studio — Click to Select Audio Files (Batch Supported)");
                     color: Theme.text-primary; font-size: 14.5px; font-weight: 700; horizontal-alignment: center;
                 }
-                Text { text: "Supports WAV, MP3, FLAC, OGG, M4A • Auto-decoded to 16 kHz mono offline"; color: Theme.text-secondary; font-size: 11.5px; horizontal-alignment: center; }
+                Text { text: "Supports Audio (WAV, MP3, FLAC, OGG, M4A) AND Video (MP4, MKV, MOV, WEBM) — Full-Length Offline!"; color: Theme.text-secondary; font-size: 11.5px; horizontal-alignment: center; }
             }
         }
 
