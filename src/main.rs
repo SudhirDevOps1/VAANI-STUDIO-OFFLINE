@@ -659,7 +659,20 @@ fn main() -> anyhow::Result<()> {
                     }
                     format!("Activated Piper voice '{}' in TTS Voice Studio!", item.display_name)
                 }
-                Some(item) if item.kind == ModelKind::WhisperCpp || item.kind == ModelKind::Vosk => {
+                Some(item) if item.kind == ModelKind::WhisperCpp || item.kind == ModelKind::Translate => {
+                    app.set_translate_engine(if item.id == "indic-chat-mt-small" { 2 } else { 1 });
+                    app.set_active_page(13);
+                    format!("Activated offline translator '{}' in Translate Studio!", item.display_name)
+                }
+                ModelKind::IndicTts => {
+                    app.set_active_page(11);
+                    format!("Downloaded '{}' — ready in local models folder!", item.display_name)
+                }
+                ModelKind::IndicStt => {
+                    app.set_active_page(2);
+                    format!("Downloaded '{}' — ready in local models folder!", item.display_name)
+                }
+                ModelKind::Vosk => {
                     if let Some(app) = w.upgrade() {
                         app.set_active_page(12);
                     }
@@ -2294,7 +2307,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.14.0 UI started");
+    info!("Vaani Studio v0.15.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -2406,6 +2419,8 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
     ui.set_hardware_summary(hw.summary_banner().into());
     ui.set_whisper_engine_installed(vaani_studio::asr::whisper_cpp::is_whisper_cli_available(&backend.data_dir));
     ui.set_vosk_engine_installed(vaani_studio::asr::vosk_runner::is_vosk_available());
+    ui.set_indic_mini_installed(backend.model_manager.is_installed("indic-translate-mini"));
+    ui.set_altslate_mt_installed(backend.model_manager.is_installed("indic-chat-mt-small"));
     if let Some(pv) = official_model_catalog().iter().find(|m| m.kind == ModelKind::PiperTts && backend.model_manager.is_installed(m.id)) {
         ui.set_active_piper_voice(pv.display_name.into());
     }

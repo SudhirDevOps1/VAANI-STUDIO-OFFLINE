@@ -52,9 +52,16 @@ def main():
     print(f"[1/3] Checking all {len(urls)} catalog model download URLs...")
     assert len(urls) >= 19, f"Expected >= 19 models, got {len(urls)}"
     for u in urls:
-        code = http_head_ok(u)
-        assert code in (200, 206, 301, 302), f"Broken model URL {u}: HTTP {code}"
-        print(f"  OK HTTP {code}: {u.split('/')[-1]}")
+        if u.startswith("hf-repo:"):
+            repo_id = u.split("hf-repo:", 1)[1]
+            api_url = f"https://huggingface.co/api/models/{repo_id}"
+            code = http_head_ok(api_url)
+            assert code in (200, 206, 301, 302), f"Broken HF repo {repo_id}: HTTP {code}"
+            print(f"  OK HF-REPO HTTP {code}: {repo_id}")
+        else:
+            code = http_head_ok(u)
+            assert code in (200, 206, 301, 302), f"Broken model URL {u}: HTTP {code}"
+            print(f"  OK HTTP {code}: {u.split('/')[-1]}")
 
     with tempfile.TemporaryDirectory() as tmp:
         td = Path(tmp)
