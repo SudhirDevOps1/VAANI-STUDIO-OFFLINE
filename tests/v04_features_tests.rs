@@ -107,3 +107,13 @@ fn test_hardware_profile_and_model_compatibility() {
     assert_eq!(i5_8gb.evaluate_model("piper-hi-priyamvada"), CompatibilityStatus::Compatible);
     assert_eq!(i5_8gb.evaluate_model("whisper-large-v3-turbo-q5"), CompatibilityStatus::CompatibleWithLimitations);
 }
+
+
+#[test]
+fn test_translate_chunking_and_langs() {
+    let chunks = vaani_studio::translate::chunk_translate_text("Hello world
+नमस्ते दुनिया", 100);
+    assert_eq!(chunks.len(), 1);
+    assert!(vaani_studio::translate::TRANSLATE_LANGS.iter().any(|(c, _, _)| *c == "hi"));
+    assert!(vaani_studio::translate::TRANSLATE_LANGS.iter().any(|(c, _, _)| *c == "en"));
+}

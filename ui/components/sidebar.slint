@@ -47,6 +47,7 @@ export component Sidebar inherits Rectangle {
     in-out property <int> active-page: 0;
     in property <string> status-label: "Ready";
     in property <bool> is-recording: false;
+    in property <bool> ui-hindi: false;
     callback open-models();
 
     width: Theme.sidebar-width;
@@ -65,19 +66,20 @@ export component Sidebar inherits Rectangle {
                 spacing: 2px;
                 padding-right: 4px;
 
-                NavItem { icon-source: @image-url("../icons/home.svg"); label: "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }
-                NavItem { icon-source: @image-url("../icons/mic.svg"); label: "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
-                NavItem { icon-source: @image-url("../icons/music.svg"); label: "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
-                NavItem { icon-source: @image-url("../icons/edit.svg"); label: "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
-                NavItem { icon-source: @image-url("../icons/volume.svg"); label: "TTS Voice Studio"; active: root.active-page == 11; clicked => { root.active-page = 11; } }
-                NavItem { icon-source: @image-url("../icons/scissors.svg"); label: "Media & Clip Studio"; active: root.active-page == 12; clicked => { root.active-page = 12; } }
-                NavItem { icon-source: @image-url("../icons/history.svg"); label: "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
-                NavItem { icon-source: @image-url("../icons/cube.svg"); label: "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
-                NavItem { icon-source: @image-url("../icons/globe.svg"); label: "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }
-                NavItem { icon-source: @image-url("../icons/sliders.svg"); label: "Audio Settings"; active: root.active-page == 7; clicked => { root.active-page = 7; } }
-                NavItem { icon-source: @image-url("../icons/bar-chart.svg"); label: "Performance"; active: root.active-page == 8; clicked => { root.active-page = 8; } }
-                NavItem { icon-source: @image-url("../icons/settings.svg"); label: "App Settings"; active: root.active-page == 9; clicked => { root.active-page = 9; } }
-                NavItem { icon-source: @image-url("../icons/info.svg"); label: "About"; active: root.active-page == 10; clicked => { root.active-page = 10; } }
+                NavItem { icon-source: @image-url("../icons/home.svg"); label: root.ui-hindi ? "डैशबोर्ड" : "Dashboard"; active: root.active-page == 0; clicked => { root.active-page = 0; } }
+                NavItem { icon-source: @image-url("../icons/mic.svg"); label: root.ui-hindi ? "लाइव वॉइस टाइपिंग" : "Live Voice Typing"; active: root.active-page == 1; clicked => { root.active-page = 1; } }
+                NavItem { icon-source: @image-url("../icons/music.svg"); label: root.ui-hindi ? "ऑडियो ट्रांसक्रिप्शन" : "Audio Transcription"; active: root.active-page == 2; clicked => { root.active-page = 2; } }
+                NavItem { icon-source: @image-url("../icons/edit.svg"); label: root.ui-hindi ? "ट्रांसक्रिप्ट एडिटर" : "Transcription Editor"; active: root.active-page == 3; clicked => { root.active-page = 3; } }
+                NavItem { icon-source: @image-url("../icons/volume.svg"); label: root.ui-hindi ? "TTS वॉइस स्टूडियो" : "TTS Voice Studio"; active: root.active-page == 11; clicked => { root.active-page = 11; } }
+                NavItem { icon-source: @image-url("../icons/globe.svg"); label: root.ui-hindi ? "अनुवाद स्टूडियो" : "Translate Studio"; active: root.active-page == 13; clicked => { root.active-page = 13; } }
+                NavItem { icon-source: @image-url("../icons/scissors.svg"); label: root.ui-hindi ? "मीडिया & क्लिप स्टूडियो" : "Media & Clip Studio"; active: root.active-page == 12; clicked => { root.active-page = 12; } }
+                NavItem { icon-source: @image-url("../icons/history.svg"); label: root.ui-hindi ? "इतिहास (History)" : "History"; active: root.active-page == 4; clicked => { root.active-page = 4; } }
+                NavItem { icon-source: @image-url("../icons/cube.svg"); label: root.ui-hindi ? "मॉडल मैनेजर" : "Model Manager"; active: root.active-page == 5; clicked => { root.active-page = 5; } }
+                NavItem { icon-source: @image-url("../icons/globe.svg"); label: root.ui-hindi ? "भाषा सेटिंग्स" : "Language Settings"; active: root.active-page == 6; clicked => { root.active-page = 6; } }
+                NavItem { icon-source: @image-url("../icons/sliders.svg"); label: root.ui-hindi ? "ऑडियो सेटिंग्स" : "Audio Settings"; active: root.active-page == 7; clicked => { root.active-page = 7; } }
+                NavItem { icon-source: @image-url("../icons/bar-chart.svg"); label: root.ui-hindi ? "परफॉर्मेंस" : "Performance"; active: root.active-page == 8; clicked => { root.active-page = 8; } }
+                NavItem { icon-source: @image-url("../icons/settings.svg"); label: root.ui-hindi ? "ऐप सेटिंग्स" : "App Settings"; active: root.active-page == 9; clicked => { root.active-page = 9; } }
+                NavItem { icon-source: @image-url("../icons/info.svg"); label: root.ui-hindi ? "परिचय (About)" : "About"; active: root.active-page == 10; clicked => { root.active-page = 10; } }
             }
         }
 
@@ -130,7 +132,7 @@ export component Sidebar inherits Rectangle {
                     }
 
                     Text {
-                        text: "Manage Models";
+                        text: root.ui-hindi ? "मॉडल डाउनलोड करें" : "Manage Models";
                         color: #FFFFFF;
                         font-size: 11px;
                         font-weight: 600;

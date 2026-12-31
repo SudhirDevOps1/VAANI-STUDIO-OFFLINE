@@ -14,6 +14,7 @@ import { SettingsPage } from "pages/settings_page.slint";
 import { AboutPage } from "pages/about_page.slint";
 import { TtsStudioPage } from "pages/tts_studio_page.slint";
 import { MediaToolsPage } from "pages/media_tools_page.slint";
+import { TranslatePage } from "pages/translate_page.slint";
 
 export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
 
@@ -27,6 +28,14 @@ export component AppWindow inherits Window {
     background: Theme.bg-window;
 
     in-out property <int> active-page: 0;
+    in-out property <bool> ui-hindi: false;
+    in-out property <string> translate-source: "";
+    in-out property <string> translate-target: "";
+    in-out property <int> translate-engine: 0;
+    in-out property <int> translate-src-lang: 0;
+    in-out property <int> translate-tgt-lang: 1;
+    in property <string> translate-status: "Choose Free Instant (Online) or Local Offline Indic models (indic-translate-mini / altslate/indic-chat-mt-small).";
+    in property <bool> is-translating: false;
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
     in property <string> sidebar-status: "Ready";
@@ -34,7 +43,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.12.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.13.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -167,6 +176,9 @@ export component AppWindow inherits Window {
     callback media-transcribe-whisper();
     callback media-install-whisper();
     callback install-vosk-engine();
+    callback translate-now(string, int, int, int);
+    callback translate-swap();
+    callback translate-copy();
     callback media-transcribe-vosk();
     callback media-pick-file();
     callback media-extract-video(string, string);
@@ -179,6 +191,7 @@ export component AppWindow inherits Window {
         spacing: 0px;
 
         TopBar {
+            ui-hindi <=> root.ui-hindi;
             engine-status: root.engine-status;
             model-ready: root.model-ready;
             update-available: root.update-available;
@@ -194,6 +207,7 @@ export component AppWindow inherits Window {
             spacing: 0px;
 
             Sidebar {
+                ui-hindi: root.ui-hindi;
                 active-page <=> root.active-page;
                 status-label: root.sidebar-status;
                 is-recording: root.is-recording;
@@ -402,6 +416,22 @@ export component AppWindow inherits Window {
                     install-whisper-engine => { root.media-install-whisper(); }
                     transcribe-via-vosk => { root.media-transcribe-vosk(); }
                     install-vosk-engine => { root.install-vosk-engine(); }
+                }
+
+                if root.active-page == 13 : TranslatePage {
+                    ui-hindi: root.ui-hindi;
+                    source-text <=> root.translate-source;
+                    target-text <=> root.translate-target;
+                    translate-engine <=> root.translate-engine;
+                    src-lang-idx <=> root.translate-src-lang;
+                    tgt-lang-idx <=> root.translate-tgt-lang;
+                    translate-status: root.translate-status;
+                    is-translating: root.is-translating;
+                    translate-now(t, e, sl, tl) => { root.translate-now(t, e, sl, tl); }
+                    swap-languages => { root.translate-swap(); }
+                    copy-translation => { root.translate-copy(); }
+                    send-to-tts(t) => { root.editor-send-to-tts(t); }
+                    open-external-url(u) => { root.open-external-url(u); }
                 }
             }
         }

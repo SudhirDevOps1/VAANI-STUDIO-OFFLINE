@@ -158,3 +158,13 @@
 - **Phase 3 (`v0.13.0`):** Custom Model Storage Directory picker (`C:` / `D:` drive), pause/resume/SHA-256 verification, and ONNX Runtime native integration for **Mithi v1 Edge (39 MB, 10 Indian voices)** & **Koyal Hindi 120M ONNX**.
 - **Phase 4 (`v0.14.0`):** In-App **Benchmark Laboratory** page (side-by-side TTS & STT comparison on identical samples with live RAM/CPU/RTF/WER logging).
 - **Phase 5 (`v0.15.0`):** Pronunciation dictionary, TXT/batch TTS conversion, Light/Dark theme toggle, and first-run Hardware Setup Wizard.
+
+
+---
+
+## Verified Offline Indic Translation Models (Added in v0.13.0)
+
+| Model | Official Hugging Face Repo | Parameters / Format | Directions & Specialty | Hardware (8 GB RAM CPU) | License & Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Indic Translate Mini** | [sulabhkatiyar/indic-translate-mini](https://huggingface.co/sulabhkatiyar/indic-translate-mini) ([Demo](https://huggingface.co/spaces/sulabhkatiyar/indic-translate-mini)) | 8× smaller than IndicTrans2-distilled; **INT8 ONNX** + FP32 | **11 Indian languages ↔ English (22 directions)** in one compact model | **Compatible ✓** (Runs on 1 CPU thread!) | Open-source, Active (Nov/Dec 2026) |
+| **AltSlate Indic Chat MT Small** | [altslate/indic-chat-mt-small](https://huggingface.co/altslate/indic-chat-mt-small) ([Toolkit](https://github.com/AltSlate-Labs/indic-chat-toolkit)) | **483M** (`m2m100_418M` base), **INT8 ONNX** + Transformers | **Hinglish & Romanized Indic chat** + native script (10 Indic langs) → **English** | **Compatible ✓** (INT8 ONNX runs on CPU) | **Apache-2.0** (Commercial-clean Dec 2026 revision) |

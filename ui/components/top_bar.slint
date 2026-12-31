@@ -4,6 +4,7 @@ import { StatusBadge } from "status_badge.slint";
 export component TopBar inherits Rectangle {
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
+    in-out property <bool> ui-hindi: false;
     in property <bool> update-available: false;
     in property <string> update-label: "";
     callback open-settings();
@@ -34,7 +35,7 @@ export component TopBar inherits Rectangle {
                 alignment: center;
                 spacing: 1px;
                 Text { text: "Vaani Studio"; color: Theme.text-primary; font-size: 16px; font-weight: 700; }
-                Text { text: "Offline AI Speech to Text"; color: Theme.text-secondary; font-size: 10.5px; font-weight: 500; }
+                Text { text: root.ui-hindi ? "ऑफलाइन AI स्पीच, TTS और अनुवाद" : "Offline AI Speech, TTS & Translate"; color: Theme.text-secondary; font-size: 10.5px; font-weight: 500; }
             }
         }
 
@@ -68,6 +69,22 @@ export component TopBar inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             alignment: end;
+
+            // Bilingual UI Toggle (English <-> Hindi)
+            Rectangle {
+                height: 30px; y: (parent.height - self.height) / 2; border-radius: 8px;
+                background: lang-ta.has-hover ? Theme.bg-hover : Theme.bg-pill;
+                border-width: 1px; border-color: root.ui-hindi ? Theme.accent-cyan : Theme.border-subtle;
+                lang-ta := TouchArea { mouse-cursor: pointer; clicked => { root.ui-hindi = !root.ui-hindi; } }
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px;
+                    Text {
+                        text: root.ui-hindi ? "भाषा: हिंदी" : "UI: EN / हिं";
+                        color: root.ui-hindi ? Theme.accent-cyan : Theme.text-primary;
+                        font-size: 11px; font-weight: 700; vertical-alignment: center;
+                    }
+                }
+            }
 
             Rectangle {
                 width: 34px; height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;

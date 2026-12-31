@@ -17,6 +17,7 @@ pub mod models;
 pub mod performance;
 pub mod settings;
 pub mod transcription;
+pub mod translate;
 pub mod tts;
 pub mod updater;
 pub mod windows;

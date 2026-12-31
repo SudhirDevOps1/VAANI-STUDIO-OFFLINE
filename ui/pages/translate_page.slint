@@ -1,0 +1,212 @@
+import { ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "../themes/tokens.slint";
+
+export component TranslatePage inherits Rectangle {
+    in property <bool> ui-hindi: false;
+    in-out property <string> source-text: "";
+    in-out property <string> target-text: "";
+    // 0 = Free Instant Online (No Setup), 1 = Local Offline indic-translate-mini (22 dirs), 2 = Local Offline altslate/indic-chat-mt-small (Hinglish -> EN)
+    in-out property <int> translate-engine: 0;
+    in-out property <int> src-lang-idx: 0; // 0=English, 1=Hindi, ...
+    in-out property <int> tgt-lang-idx: 1;
+    in property <string> translate-status: "Choose source & target language and click Translate.";
+    in property <bool> is-translating: false;
+
+    callback translate-now(string, int, int, int);
+    callback swap-languages();
+    callback copy-translation();
+    callback send-to-tts(string);
+    callback open-external-url(string);
+
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            alignment: start;
+
+            // Header + Engine Selector
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: root.ui-hindi ? "अनुवाद स्टूडियो — हिंदी, अंग्रेज़ी और हिंग्लिश अनुवाद" : "Translate Studio — English, Hindi, Hinglish & Indian Languages";
+                            color: Theme.text-primary; font-size: 15px; font-weight: 700; vertical-alignment: center;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                height: 26px; border-radius: 6px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                                hf1-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-external-url("https://huggingface.co/sulabhkatiyar/indic-translate-mini"); } }
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "indic-translate-mini ↗"; color: Theme.accent-cyan; font-size: 10.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                            Rectangle {
+                                height: 26px; border-radius: 6px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                                hf2-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-external-url("https://huggingface.co/altslate/indic-chat-mt-small"); } }
+                                HorizontalLayout { padding-left: 8px; padding-right: 8px; Text { text: "indic-chat-mt-small ↗"; color: Theme.accent-cyan; font-size: 10.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+
+                    Text { text: root.translate-status; color: Theme.accent-cyan; font-size: 11.5px; wrap: word-wrap; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for eng in [
+                            { id: 0, label: "Free Instant (Online • Zero Setup)" },
+                            { id: 1, label: "indic-translate-mini (Offline 22 Dirs)" },
+                            { id: 2, label: "altslate/indic-chat-mt-small (Offline Hinglish → EN)" },
+                        ] : Rectangle {
+                            height: 32px; horizontal-stretch: 1; border-radius: 8px;
+                            background: root.translate-engine == eng.id ? Theme.accent-blue
+                                : (te-ta.has-hover ? Theme.bg-hover : Theme.bg-pill);
+                            border-width: 1px;
+                            border-color: root.translate-engine == eng.id ? Theme.accent-blue-bright : Theme.border-subtle;
+                            te-ta := TouchArea { mouse-cursor: pointer; clicked => { root.translate-engine = eng.id; } }
+                            Text { text: eng.label; color: #FFFFFF; font-size: 11px; font-weight: root.translate-engine == eng.id ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+            }
+
+            // Language Pair Selector
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: root.ui-hindi ? "स्रोत भाषा:" : "From:"; width: 62px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                        for l in [
+                            { i: 0, n: "English" }, { i: 1, n: "Hindi" }, { i: 2, n: "Bengali" },
+                            { i: 3, n: "Marathi" }, { i: 4, n: "Gujarati" }, { i: 5, n: "Punjabi" },
+                            { i: 6, n: "Tamil" }, { i: 7, n: "Telugu" }, { i: 10, n: "Urdu" },
+                        ] : Rectangle {
+                            height: 26px; horizontal-stretch: 1; border-radius: 6px;
+                            background: root.src-lang-idx == l.i ? Theme.accent-blue : Theme.bg-pill;
+                            sl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.src-lang-idx = l.i; } }
+                            Text { text: l.n; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: root.ui-hindi ? "लक्ष्य भाषा:" : "To:"; width: 62px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                        for l in [
+                            { i: 0, n: "English" }, { i: 1, n: "Hindi" }, { i: 2, n: "Bengali" },
+                            { i: 3, n: "Marathi" }, { i: 4, n: "Gujarati" }, { i: 5, n: "Punjabi" },
+                            { i: 6, n: "Tamil" }, { i: 7, n: "Telugu" }, { i: 10, n: "Urdu" },
+                        ] : Rectangle {
+                            height: 26px; horizontal-stretch: 1; border-radius: 6px;
+                            background: root.tgt-lang-idx == l.i ? Theme.accent-purple : Theme.bg-pill;
+                            tl-ta := TouchArea { mouse-cursor: pointer; clicked => { root.tgt-lang-idx = l.i; } }
+                            Text { text: l.n; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Dual Text Panes (Input & Translated Output)
+            HorizontalLayout {
+                spacing: 12px;
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-height: 220px;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.bg-card;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        Text { text: root.ui-hindi ? "इनपुट टेक्स्ट (हिंदी / अंग्रेज़ी / हिंग्लिश)" : "Source Text (Hindi / English / Hinglish)"; color: Theme.text-primary; font-size: 12.5px; font-weight: 700; }
+                        TextEdit { min-height: 165px; text <=> root.source-text; font-size: 14px; }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-height: 220px;
+                    border-radius: Theme.radius-lg;
+                    background: Theme.bg-card;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        Text { text: root.ui-hindi ? "अनुवादित टेक्स्ट (आउटपुट)" : "Translated Output"; color: Theme.accent-emerald; font-size: 12.5px; font-weight: 700; }
+                        TextEdit { min-height: 165px; text <=> root.target-text; font-size: 14px; }
+                    }
+                }
+            }
+
+            // Action Bar
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                Rectangle {
+                    height: 36px; border-radius: 8px;
+                    background: root.is-translating ? #1E40AF : Theme.accent-blue;
+                    tr-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if !root.is-translating {
+                                root.translate-now(root.source-text, root.translate-engine, root.src-lang-idx, root.tgt-lang-idx);
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px;
+                        Text {
+                            text: root.is-translating ? (root.ui-hindi ? "अनुवाद हो रहा है..." : "Translating...")
+                                : (root.ui-hindi ? "अनुवाद करें (Translate)" : "Translate Now");
+                            color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                    sw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.swap-languages(); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: root.ui-hindi ? "भाषा बदलें ⇄" : "Swap ⇄"; color: Theme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-subtle;
+                    cp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.copy-translation(); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: root.ui-hindi ? "कॉपी करें" : "Copy Output"; color: Theme.text-primary; font-size: 12px; font-weight: 600; vertical-alignment: center; } }
+                }
+
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
+                    tt-ta := TouchArea { mouse-cursor: pointer; clicked => { root.send-to-tts(root.target-text); } }
+                    HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: root.ui-hindi ? "TTS में सुनें →" : "Speak in TTS Studio →"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                }
+            }
+        }
+    }
+}

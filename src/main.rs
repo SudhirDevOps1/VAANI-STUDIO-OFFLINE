@@ -1905,7 +1905,117 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.12.0 UI started");
+    // Translate Studio Callbacks (0 = Free Instant Online, 1 = Offline indic-translate-mini, 2 = Offline altslate/indic-chat-mt-small)
+    {
+        let w = ui.as_weak();
+        ui.on_translate_swap(move || {
+            if let Some(app) = w.upgrade() {
+                let s = app.get_translate_src_lang();
+                let t = app.get_translate_tgt_lang();
+                app.set_translate_src_lang(t);
+                app.set_translate_tgt_lang(s);
+                let st = app.get_translate_source();
+                let tt = app.get_translate_target();
+                if !tt.is_empty() {
+                    app.set_translate_source(tt);
+                    app.set_translate_target(st);
+                }
+            }
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        ui.on_translate_copy(move || {
+            if let Some(app) = w.upgrade() {
+                if let Ok(mut cb) = arboard::Clipboard::new() {
+                    let _ = cb.set_text(app.get_translate_target().to_string());
+                    app.set_translate_status("Copied translated text to clipboard.".into());
+                }
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_tr = Arc::clone(&rt);
+        ui.on_translate_now(move |text, engine_id, src_idx, tgt_idx| {
+            let txt = text.to_string();
+            let src_code = vaani_studio::translate::TRANSLATE_LANGS
+                .get(src_idx as usize)
+                .map(|(c, _, _)| *c)
+                .unwrap_or("en")
+                .to_string();
+            let tgt_code = vaani_studio::translate::TRANSLATE_LANGS
+                .get(tgt_idx as usize)
+                .map(|(c, _, _)| *c)
+                .unwrap_or("hi")
+                .to_string();
+            if let Some(app) = w.upgrade() {
+                app.set_is_translating(true);
+                app.set_translate_status("Translating...".into());
+            }
+            let models_dir = b.model_manager.models_dir().to_path_buf();
+            let w_cb = w.clone();
+
+            match engine_id {
+                1 => {
+                    rt_tr.spawn_blocking(move || {
+                        let res = vaani_studio::translate::translate_offline_indic_mini(&models_dir, &txt, &src_code, &tgt_code);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() {
+                                app.set_is_translating(false);
+                                match res {
+                                    Ok(out) => {
+                                        app.set_translate_target(out.into());
+                                        app.set_translate_status("Translated offline via sulabhkatiyar/indic-translate-mini.".into());
+                                    }
+                                    Err(e) => app.set_translate_status(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                }
+                2 => {
+                    rt_tr.spawn_blocking(move || {
+                        let res = vaani_studio::translate::translate_offline_altslate_hinglish(&models_dir, &txt);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() {
+                                app.set_is_translating(false);
+                                match res {
+                                    Ok(out) => {
+                                        app.set_translate_target(out.into());
+                                        app.set_translate_status("Translated offline via altslate/indic-chat-mt-small (Hinglish -> English).".into());
+                                    }
+                                    Err(e) => app.set_translate_status(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                }
+                _ => {
+                    rt_tr.spawn(async move {
+                        let res = vaani_studio::translate::translate_online_free(&txt, &src_code, &tgt_code).await;
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_cb.upgrade() {
+                                app.set_is_translating(false);
+                                match res {
+                                    Ok(out) => {
+                                        app.set_translate_target(out.into());
+                                        app.set_translate_status(SharedString::from(format!("Translated ({src_code} -> {tgt_code}) via Free Instant Online.")));
+                                    }
+                                    Err(e) => app.set_translate_status(SharedString::from(format!("Translation failed: {e}"))),
+                                }
+                            }
+                        });
+                    });
+                }
+            }
+        });
+    }
+
+    info!("Vaani Studio v0.13.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
