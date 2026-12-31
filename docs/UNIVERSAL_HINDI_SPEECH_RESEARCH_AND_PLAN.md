@@ -33,9 +33,13 @@
 ### A3. Cloud-Only TTS (Strictly Separated from Offline)
 - **Microsoft Edge Neural TTS (`hi-IN-SwaraNeural`, `hi-IN-MadhurNeural`, `Ava/Andrew Multilingual`)**: **Internet Required** (undocumented consumer Read Aloud WebSocket, zero local RAM/GPU, NOT offline, NOT guaranteed commercial SLA).
 
-### A4. Unverified / Not Found TTS Candidates
-- **Tiny Voca Indic**: **`NOT VERIFIED`** — No official GitHub or Hugging Face repository found in live verification.
-- **Laghu TTS**: **`NOT VERIFIED`** — No official GitHub or Hugging Face repository found in live verification.
+### A4. Ultra-Lightweight Sub-15 MB Hindi TTS (Newly Verified Dec 2026!)
+
+| Model | Official Hugging Face Source | Params / Weight Size | Voices & Controls | Runtime & CPU | Published Metrics | License & Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Vachik Spanda Hindi 5M** | [viswamaicoe/vachik-spanda-hindi-5M](https://huggingface.co/collections/viswamaicoe/vachik-tts) | ~5M / **5.4 MB** (INT8 ONNX; 1M variant is **0.97 MB**) | 1 Female voice, 16 kHz, streaming (no emotion control, no code-mixing/digits) | Pure **ONNX Runtime** (no PyTorch), **RTF 0.04 on 1 CPU thread!** | Unseen Hindi call-centre: CER **0.26%**, predicted MOS **3.93** (UTMOS22) | **CC-BY-4.0** (Commercial ✓ w/ attribution), Active (Dec 2026) |
+| **Tiny Voca Hindi / Indic 30M** | [RL10x/tiny-voca-hindi](https://huggingface.co/RL10x/tiny-voca-hindi) / [RL10x/tiny-voca-indic-30m](https://huggingface.co/RL10x/tiny-voca-indic-30m) | 9.7M (~11.1 MB) / 29.5M (14 Indian langs) | 1 Female voice per language, **8 speaking styles** | CPU ✓ | `NOT LISTENING-VERIFIED` | Check model card license, Active (Jun 2026) |
+| **Laghu TTS 7M Hindi** | [Abhay2310/laghu-tts-7m-hindi](https://huggingface.co/Abhay2310/laghu-tts-7m-hindi) ([Demo Space](https://huggingface.co/spaces/Abhay2310/laghu-tts-7m-hindi)) | 7M (~8.8 MB) | Male & Female Devanagari Hindi | CPU ✓ | `NOT LISTENING-VERIFIED` | Check model card license, Active (Dec 2026) |
 
 ---
 
