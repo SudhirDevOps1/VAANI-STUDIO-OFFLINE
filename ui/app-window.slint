@@ -37,6 +37,8 @@ export component AppWindow inherits Window {
     in-out property <int> translate-tgt-lang: 1;
     in property <string> translate-status: "Choose Free Instant (Online) or Local Offline Indic models (indic-translate-mini / altslate/indic-chat-mt-small).";
     in property <bool> is-translating: false;
+    in property <bool> indic-mini-installed: false;
+    in property <bool> altslate-mt-installed: false;
     in property <string> engine-status: "Powered by TinyASR • 100% Offline";
     in property <bool> model-ready: false;
     in property <string> sidebar-status: "Ready";
@@ -44,7 +46,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.14.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.15.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in-out property <string> active-language-code: "hi";
@@ -477,6 +479,9 @@ export component AppWindow inherits Window {
                     tgt-lang-idx <=> root.translate-tgt-lang;
                     translate-status: root.translate-status;
                     is-translating: root.is-translating;
+                    indic-mini-installed: root.indic-mini-installed;
+                    altslate-mt-installed: root.altslate-mt-installed;
+                    download-translate-model(id) => { root.model-download(id); }
                     translate-now(t, e, sl, tl) => { root.translate-now(t, e, sl, tl); }
                     swap-languages => { root.translate-swap(); }
                     copy-translation => { root.translate-copy(); }

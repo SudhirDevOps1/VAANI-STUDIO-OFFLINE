@@ -11,12 +11,15 @@ export component TranslatePage inherits Rectangle {
     in-out property <int> tgt-lang-idx: 1;
     in property <string> translate-status: "Choose source & target language and click Translate.";
     in property <bool> is-translating: false;
+    in property <bool> indic-mini-installed: false;
+    in property <bool> altslate-mt-installed: false;
 
     callback translate-now(string, int, int, int);
     callback swap-languages();
     callback copy-translation();
     callback send-to-tts(string);
     callback open-external-url(string);
+    callback download-translate-model(string);
 
     background: transparent;
 
@@ -78,6 +81,37 @@ export component TranslatePage inherits Rectangle {
                             border-color: root.translate-engine == eng.id ? Theme.accent-blue-bright : Theme.border-subtle;
                             te-ta := TouchArea { mouse-cursor: pointer; clicked => { root.translate-engine = eng.id; } }
                             Text { text: eng.label; color: #FFFFFF; font-size: 11px; font-weight: root.translate-engine == eng.id ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+
+                    // 1-Click Download Helper Bar for Offline Translation Models
+                    if root.translate-engine == 1 : HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+                        Text {
+                            text: root.indic-mini-installed ? "indic-translate-mini: Installed Locally ✓ (100% Offline Ready)" : "indic-translate-mini (~45 MB INT8 ONNX): Not downloaded yet — click button to download!";
+                            color: root.indic-mini-installed ? Theme.accent-emerald : Theme.accent-amber;
+                            font-size: 11.5px; font-weight: 600; vertical-alignment: center;
+                        }
+                        if !root.indic-mini-installed : Rectangle {
+                            height: 28px; border-radius: 7px; background: Theme.accent-blue;
+                            dl1-ta := TouchArea { mouse-cursor: pointer; clicked => { root.download-translate-model("indic-translate-mini"); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Download indic-translate-mini (~45 MB)"; color: #FFFFFF; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                        }
+                    }
+
+                    if root.translate-engine == 2 : HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+                        Text {
+                            text: root.altslate-mt-installed ? "altslate/indic-chat-mt-small: Installed Locally ✓ (100% Offline Hinglish)" : "altslate/indic-chat-mt-small (~480 MB Apache-2.0): Not downloaded yet — click button to download!";
+                            color: root.altslate-mt-installed ? Theme.accent-emerald : Theme.accent-amber;
+                            font-size: 11.5px; font-weight: 600; vertical-alignment: center;
+                        }
+                        if !root.altslate-mt-installed : Rectangle {
+                            height: 28px; border-radius: 7px; background: Theme.accent-blue;
+                            dl2-ta := TouchArea { mouse-cursor: pointer; clicked => { root.download-translate-model("indic-chat-mt-small"); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Download indic-chat-mt-small (~480 MB)"; color: #FFFFFF; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
                         }
                     }
                 }

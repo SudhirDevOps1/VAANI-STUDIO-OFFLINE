@@ -162,6 +162,13 @@ pub fn estimated_peak_ram_mb(model_id: &str) -> u64 {
         "whisper-small" => 1_200,
         "whisper-large-v3-turbo-q5" => 1_800,
         "whisper-medium" => 3_200,
+        "vachik-spanda-hindi-5m" => 120,
+        "vachik-bhava-indic-82m" => 480,
+        "mithi-v1-edge" => 420,
+        "mithi-tiny" => 280,
+        "koyal-hi-120m-onnx" => 900,
+        "indic-translate-mini" => 280,
+        "indic-chat-mt-small" => 1_100,
         _ => 1_000,
     }
 }

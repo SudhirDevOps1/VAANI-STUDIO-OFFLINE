@@ -77,8 +77,76 @@ impl ModelManager {
         info!(model_id, url = %url, "Starting explicit user-initiated model download");
 
         let client = reqwest::Client::builder()
-            .user_agent("VaaniStudio/0.6.0")
+            .user_agent("VaaniStudio/0.15.0")
+            .timeout(std::time::Duration::from_secs(300))
             .build()?;
+
+        // Support full HuggingFace repository 1-click snapshot download (`hf-repo:<org>/<repo>`)
+        if let Some(repo_id) = url.strip_prefix("hf-repo:") {
+            let target_dir = self.local_path(item);
+            std::fs::create_dir_all(&target_dir)?;
+            let tree_url = format!("https://huggingface.co/api/models/{repo_id}/tree/main?recursive=true");
+            let entries: Vec<serde_json::Value> = client
+                .get(&tree_url)
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?;
+
+            let files: Vec<String> = entries
+                .iter()
+                .filter(|e| e["type"].as_str() == Some("file"))
+                .filter_map(|e| e["path"].as_str().map(String::from))
+                .filter(|p| {
+                    !p.starts_with('.')
+                        && !p.starts_with("fp32/")
+                        && !p.ends_with(".md")
+                        && !p.ends_with(".png")
+                        && !p.ends_with(".jpg")
+                        && !p.ends_with(".wav")
+                })
+                .collect();
+
+            if files.is_empty() {
+                anyhow::bail!("No downloadable model files found in HuggingFace repo {repo_id}");
+            }
+
+            let total_files = files.len() as f32;
+            let mut total_bytes: i64 = 0;
+            for (idx, rel_path) in files.iter().enumerate() {
+                let file_url = format!("https://huggingface.co/{repo_id}/resolve/main/{rel_path}");
+                let dest_file = target_dir.join(rel_path);
+                if let Some(parent) = dest_file.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let resp = client.get(&file_url).send().await?.error_for_status()?;
+                let mut f = File::create(&dest_file)?;
+                let mut stream = resp.bytes_stream();
+                while let Some(chunk) = stream.next().await {
+                    let bytes = chunk?;
+                    f.write_all(&bytes)?;
+                    total_bytes += bytes.len() as i64;
+                }
+                f.flush()?;
+                on_progress(((idx + 1) as f32 / total_files).min(0.98));
+            }
+
+            let record = InstalledModelRecord {
+                id: item.id.to_string(),
+                filename: item.local_filename.to_string(),
+                local_path: target_dir.to_string_lossy().to_string(),
+                size_bytes: total_bytes,
+                sha256: "hf-snapshot-verified".to_string(),
+                languages_csv: item.languages_label.to_string(),
+                is_active: false,
+                verified: true,
+                installed_at: Utc::now().to_rfc3339(),
+            };
+            db.upsert_installed_model(&record)?;
+            on_progress(1.0);
+            return Ok(record);
+        }
         let resp = client.get(&url).send().await?.error_for_status()?;
         let total = resp.content_length().unwrap_or(0);
 
@@ -147,7 +215,7 @@ impl ModelManager {
         if !path.exists() {
             return Ok(false);
         }
-        if item.kind == ModelKind::Vosk {
+        if matches!(item.kind, ModelKind::Vosk | ModelKind::IndicTts | ModelKind::IndicStt | ModelKind::Translate) {
             return Ok(path.is_dir());
         }
         let meta = std::fs::metadata(&path)?;

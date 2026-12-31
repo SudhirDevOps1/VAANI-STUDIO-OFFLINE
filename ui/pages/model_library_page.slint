@@ -92,11 +92,13 @@ export component ModelLibraryPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             for tab in [
-                { key: "all", label: "All Models (19)" },
-                { key: "tinyasr", label: "TinyASR (Ultra-Fast CPU)" },
-                { key: "whisper", label: "Whisper.cpp (Hindi / 99 Langs)" },
-                { key: "piper", label: "Piper Neural TTS (Offline)" },
-                { key: "vosk", label: "Vosk Kaldi (Low-RAM STT)" },
+                { key: "all", label: "All (26)" },
+                { key: "tinyasr", label: "TinyASR" },
+                { key: "whisper", label: "Whisper.cpp" },
+                { key: "piper", label: "Piper TTS" },
+                { key: "indic_tts", label: "Vachik / Mithi TTS" },
+                { key: "vosk", label: "Vosk / Koyal STT" },
+                { key: "translate", label: "Translate (Offline)" },
             ] : Rectangle {
                 height: 30px;
                 horizontal-stretch: 1;
