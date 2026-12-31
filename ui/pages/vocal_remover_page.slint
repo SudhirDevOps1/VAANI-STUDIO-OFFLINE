@@ -1,0 +1,212 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../themes/tokens.slint";
+
+export component VocalRemoverPage inherits Rectangle {
+    in property <bool> ui-hindi: false;
+    in property <string> input-path: "";
+    in property <string> input-name: "";
+    in property <string> input-duration: "—";
+    in property <string> input-size: "—";
+    in-out property <int> selected-sep-model: 0;
+    in-out property <bool> vocals-only: false;
+    in property <bool> engine-installed: false;
+    in property <bool> selected-model-installed: false;
+    in property <string> vocals-output-path: "";
+    in property <string> inst-output-path: "";
+    in property <bool> is-playing: false;
+    in property <string> sep-status: "Choose any Song or Video to remove drums/music and extract ONLY clean human vocals offline!";
+
+    callback pick-input-file();
+    callback install-sep-engine();
+    callback download-sep-model(int);
+    callback run-separation(int, bool);
+    callback play-vocals();
+    callback stop-playback();
+    callback open-output-folder();
+    callback transcribe-clean-vocals();
+
+    background: transparent;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+        horizontal-scrollbar-policy: always-off;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+
+            // Header Card
+            Rectangle {
+                height: 74px;
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px;
+                    alignment: space-between;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Text {
+                            text: root.ui-hindi ? "AI वोकल रिमूवर — गाने से म्यूज़िक/ड्रम हटाएं (सिर्फ़ इंसान की आवाज़)" : "AI Vocal Remover & Stem Splitter — Remove Drums & Music (Only Human Voice)";
+                            color: Theme.text-primary; font-size: 15px; font-weight: 700;
+                        }
+                        Text { text: root.sep-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
+                    }
+
+                    Rectangle {
+                        height: 36px; y: (parent.height - self.height) / 2; border-radius: 8px; background: Theme.accent-blue;
+                        pk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.pick-input-file(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px; spacing: 6px;
+                            Image { source: @image-url("../icons/music.svg"); colorize: #FFFFFF; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                            Text { text: root.ui-hindi ? "गाना / वीडियो चुनें" : "Choose Song / Video"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+
+            // Model Selector & 1-Click Download Card
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+
+                    Text { text: "1. Choose AI Vocal Separation Model (8 GB RAM CPU-Friendly ONNX)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for m in [
+                            { id: 0, label: "Kim Vocal 2 (Best Clean Voice • 67 MB)" },
+                            { id: 1, label: "MDX-Net Inst HQ 3 (Vocals+Music • 64 MB)" },
+                            { id: 2, label: "MDX-Net Karaoke 2 (Lead Only • 53 MB)" },
+                            { id: 3, label: "UVR De-Echo (Remove Reverb • 63 MB)" },
+                        ] : Rectangle {
+                            height: 34px; horizontal-stretch: 1; border-radius: 8px;
+                            background: root.selected-sep-model == m.id ? Theme.accent-purple : Theme.bg-pill;
+                            border-width: 1px; border-color: root.selected-sep-model == m.id ? Theme.accent-purple : Theme.border-subtle;
+                            sm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-sep-model = m.id; } }
+                            Text { text: m.label; color: #FFFFFF; font-size: 10.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        Text {
+                            text: "Engine (`audio-separator[cpu]`): " + (root.engine-installed ? "Ready ✓" : "Auto-installs on first run (or click Install)");
+                            color: root.engine-installed ? Theme.accent-emerald : Theme.accent-amber;
+                            font-size: 11.5px; font-weight: 600; vertical-alignment: center;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                height: 30px; border-radius: 7px; background: Theme.accent-blue;
+                                dlm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.download-sep-model(root.selected-sep-model); } }
+                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Download Selected Model"; color: #FFFFFF; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                            }
+                            if !root.engine-installed : Rectangle {
+                                height: 30px; border-radius: 7px; background: Theme.accent-emerald.transparentize(0.8); border-width: 1px; border-color: Theme.accent-emerald;
+                                ie-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-sep-engine(); } }
+                                HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Engine (1-Click)"; color: Theme.accent-emerald; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Input File & Separate Controls Card
+            Rectangle {
+                border-radius: Theme.radius-lg;
+                background: Theme.bg-card;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    Text {
+                        text: root.input-name != "" ? ("Selected: " + root.input-name + "  •  Duration: " + root.input-duration + "  •  Size: " + root.input-size)
+                            : "No song or video selected yet — click 'Choose Song / Video' above.";
+                        color: root.input-name != "" ? Theme.text-primary : Theme.text-muted;
+                        font-size: 13px; font-weight: 600; wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px;
+                            background: root.vocals-only ? Theme.accent-emerald.transparentize(0.82) : Theme.bg-pill;
+                            border-width: 1px; border-color: root.vocals-only ? Theme.accent-emerald : Theme.border-subtle;
+                            vo-ta := TouchArea { mouse-cursor: pointer; clicked => { root.vocals-only = !root.vocals-only; } }
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 12px;
+                                Text { text: root.vocals-only ? "Output: Vocals Only" : "Output: Vocals + Music (Karaoke)"; color: root.vocals-only ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 36px; border-radius: 8px; background: Theme.grad-purple-btn;
+                            run-ta := TouchArea { mouse-cursor: pointer; clicked => { root.run-separation(root.selected-sep-model, root.vocals-only); } }
+                            HorizontalLayout {
+                                padding-left: 18px; padding-right: 18px; spacing: 8px;
+                                Image { source: @image-url("../icons/waveform.svg"); colorize: #FFFFFF; width: 15px; height: 15px; y: (parent.height - self.height) / 2; }
+                                Text { text: root.ui-hindi ? "म्यूज़िक हटाकर साफ़ आवाज़ निकालें →" : "Remove Music & Extract Clean Vocals →"; color: #FFFFFF; font-size: 12.5px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    // Output Actions (Listen, Open Folder, Transcribe Clean Vocals!)
+                    if root.vocals-output-path != "" : VerticalLayout {
+                        spacing: 8px;
+                        Text { text: "Clean Vocals Ready: " + root.vocals-output-path; color: Theme.accent-emerald; font-size: 11.5px; font-weight: 600; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+
+                            Rectangle {
+                                height: 34px; border-radius: 8px;
+                                background: root.is-playing ? #DC2626 : Theme.accent-emerald.transparentize(0.8);
+                                border-width: 1px; border-color: root.is-playing ? #EF4444 : Theme.accent-emerald;
+                                pv-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { if root.is-playing { root.stop-playback(); } else { root.play-vocals(); } }
+                                }
+                                HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: root.is-playing ? "Stop Vocals" : "Listen Clean Vocals"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                            }
+
+                            Rectangle {
+                                height: 34px; border-radius: 8px; background: Theme.accent-blue;
+                                trv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.transcribe-clean-vocals(); } }
+                                HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Transcribe Clean Vocals (High Accuracy) →"; color: #FFFFFF; font-size: 12px; font-weight: 700; vertical-alignment: center; } }
+                            }
+
+                            Rectangle {
+                                height: 34px; border-radius: 8px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-accent;
+                                of-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-output-folder(); } }
+                                HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Open Output Folder"; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

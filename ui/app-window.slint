@@ -17,6 +17,7 @@ import { TtsStudioPage } from "pages/tts_studio_page.slint";
 import { VideoStudioPage } from "pages/video_studio_page.slint";
 import { AudioCutterPage } from "pages/audio_cutter_page.slint";
 import { TranslatePage } from "pages/translate_page.slint";
+import { VocalRemoverPage } from "pages/vocal_remover_page.slint";
 
 export { LanguageOption, HistoryRow, ModelEntry, AudioJobRow, AudioDeviceItem }
 
@@ -50,7 +51,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.17.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.18.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in-out property <string> active-language-code: "hi";
@@ -123,6 +124,18 @@ export component AppWindow inherits Window {
     in property <bool> whisper-engine-installed: false;
     in property <bool> vosk-engine-installed: false;
     in property <string> hardware-summary: "Detecting PC hardware...";
+
+    // Vocal Remover & Stem Splitter State (Page 15)
+    in property <string> sep-input-path: "";
+    in property <string> sep-input-name: "";
+    in property <string> sep-input-duration: "—";
+    in property <string> sep-input-size: "—";
+    in-out property <int> selected-sep-model: 0;
+    in-out property <bool> sep-vocals-only: false;
+    in property <bool> sep-engine-installed: false;
+    in property <string> sep-vocals-path: "";
+    in property <string> sep-inst-path: "";
+    in property <string> sep-status: "Choose any Song or Video to remove drums/music and extract ONLY clean human vocals offline!";
 
     // Cloud API Settings State
     in-out property <string> api-base-url: "";
@@ -219,6 +232,13 @@ export component AppWindow inherits Window {
     callback media-master-vocal(int, bool);
     callback media-extract-and-transcribe(string, string);
     callback media-transcribe-cloud();
+    callback sep-pick-file();
+    callback sep-install-engine();
+    callback sep-download-model(int);
+    callback sep-run(int, bool);
+    callback sep-play-vocals();
+    callback sep-open-folder();
+    callback sep-transcribe-vocals();
 
     VerticalLayout {
         spacing: 0px;
@@ -501,6 +521,29 @@ export component AppWindow inherits Window {
                     copy-translation => { root.translate-copy(); }
                     send-to-tts(t) => { root.editor-send-to-tts(t); }
                     open-external-url(u) => { root.open-external-url(u); }
+                }
+
+                if root.active-page == 15 : VocalRemoverPage {
+                    ui-hindi: root.ui-hindi;
+                    input-path: root.sep-input-path;
+                    input-name: root.sep-input-name;
+                    input-duration: root.sep-input-duration;
+                    input-size: root.sep-input-size;
+                    selected-sep-model <=> root.selected-sep-model;
+                    vocals-only <=> root.sep-vocals-only;
+                    engine-installed: root.sep-engine-installed;
+                    vocals-output-path: root.sep-vocals-path;
+                    inst-output-path: root.sep-inst-path;
+                    is-playing: root.media-is-playing;
+                    sep-status: root.sep-status;
+                    pick-input-file => { root.sep-pick-file(); }
+                    install-sep-engine => { root.sep-install-engine(); }
+                    download-sep-model(m) => { root.sep-download-model(m); }
+                    run-separation(m, vo) => { root.sep-run(m, vo); }
+                    play-vocals => { root.sep-play-vocals(); }
+                    stop-playback => { root.media-stop-playback(); }
+                    open-output-folder => { root.sep-open-folder(); }
+                    transcribe-clean-vocals => { root.sep-transcribe-vocals(); }
                 }
             }
         }

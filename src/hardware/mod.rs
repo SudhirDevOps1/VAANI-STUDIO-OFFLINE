@@ -169,6 +169,7 @@ pub fn estimated_peak_ram_mb(model_id: &str) -> u64 {
         "koyal-hi-120m-onnx" => 900,
         "indic-translate-mini" => 280,
         "indic-chat-mt-small" => 1_100,
+        "uvr-kim-vocal-2" | "uvr-mdx-inst-hq3" | "uvr-mdx-kara-2" | "uvr-de-echo" => 1_500,
         _ => 1_000,
     }
 }

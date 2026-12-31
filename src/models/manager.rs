@@ -77,7 +77,7 @@ impl ModelManager {
         info!(model_id, url = %url, "Starting explicit user-initiated model download");
 
         let client = reqwest::Client::builder()
-            .user_agent("VaaniStudio/0.15.0")
+            .user_agent("VaaniStudio/0.18.0")
             .timeout(std::time::Duration::from_secs(300))
             .build()?;
 
@@ -255,6 +255,7 @@ impl ModelManager {
                 Ok(meta.len() > 1_000_000 && json_ok)
             }
             ModelKind::Vosk | ModelKind::IndicTts | ModelKind::IndicStt | ModelKind::Translate => Ok(path.is_dir()),
+            ModelKind::VocalSep => Ok(meta.len() > 1_000_000),
         }
     }
 

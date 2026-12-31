@@ -1,3 +1,5 @@
+pub mod separator;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use crate::audio::{decode_audio_file, is_ffmpeg_available};

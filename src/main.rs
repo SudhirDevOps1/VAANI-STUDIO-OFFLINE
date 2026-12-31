@@ -703,6 +703,23 @@ fn main() -> anyhow::Result<()> {
                     }
                     format!("Opened Audio Transcription with '{}'!", item.display_name)
                 }
+                Some(item) if item.kind == ModelKind::VocalSep => {
+                    if let Some(app) = w.upgrade() {
+                        let s_idx = match item.id {
+                            "uvr-mdx-inst-hq3" => 1,
+                            "uvr-mdx-kara-2" => 2,
+                            "uvr-de-echo" => 3,
+                            _ => 0,
+                        };
+                        app.set_selected_sep_model(s_idx);
+                        app.set_sep_status(SharedString::from(format!(
+                            "Selected {} — choose a song or video and click Remove Music & Extract Clean Vocals!",
+                            item.display_name
+                        )));
+                        app.set_active_page(15);
+                    }
+                    format!("Activated '{}' in Vocal Remover / Stems Studio!", item.display_name)
+                }
                 Some(_) => format!("Core helper '{id}' is loaded automatically when needed."),
                 None => format!("Unknown model '{id}'."),
             };
@@ -2383,7 +2400,313 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.17.0 UI started");
+
+    // Vocal Remover & Stem Splitter Studio (Page 15 — UVR / MDX-Net Offline)
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_s = Arc::clone(&rt);
+        ui.on_sep_pick_file(move || {
+            if let Some(path) = rfd::FileDialog::new()
+                .add_filter("Songs & Videos", &["mp3", "wav", "flac", "m4a", "ogg", "mp4", "mkv", "mov", "webm", "avi"])
+                .pick_file()
+            {
+                if let Some(app) = w.upgrade() {
+                    app.set_sep_input_path(path.to_string_lossy().to_string().into());
+                    app.set_sep_vocals_path("".into());
+                    app.set_sep_inst_path("".into());
+                    app.set_sep_status("Reading file duration & info...".into());
+                }
+                let data_dir = b.data_dir.clone();
+                let w_cb = w.clone();
+                rt_s.spawn_blocking(move || {
+                    let meta = vaani_studio::media::probe_media_and_thumbnail(&path, &data_dir);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(app) = w_cb.upgrade() {
+                            app.set_sep_input_name(meta.file_name.into());
+                            app.set_sep_input_duration(meta.duration_label.into());
+                            app.set_sep_input_size(meta.size_label.into());
+                            app.set_sep_status("File ready! Choose a UVR model above and click 'Remove Music & Extract Clean Vocals'.".into());
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_s = Arc::clone(&rt);
+        ui.on_sep_install_engine(move || {
+            if let Some(app) = w.upgrade() {
+                app.set_busy_active(true);
+                app.set_busy_progress(-1.0);
+                app.set_busy_label("Installing AI Vocal Separator engine (`audio-separator[cpu]`)... (1-time setup)".into());
+                app.set_sep_status("Installing `audio-separator[cpu]` via Python pip... please wait 1–2 minutes.".into());
+            }
+            let w_cb = w.clone();
+            rt_s.spawn_blocking(move || {
+                let res = vaani_studio::media::separator::install_separator_engine();
+                let installed = vaani_studio::media::separator::is_separator_engine_installed();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_busy_active(false);
+                        app.set_sep_engine_installed(installed);
+                        match res {
+                            Ok(msg) => app.set_sep_status(msg.into()),
+                            Err(e) => app.set_sep_status(SharedString::from(format!("Engine install error: {e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_s = Arc::clone(&rt);
+        ui.on_sep_download_model(move |model_idx| {
+            let idx = (model_idx.max(0) as usize).min(vaani_studio::media::separator::VOCAL_SEP_MODELS.len() - 1);
+            let (cat_id, _fname, label) = vaani_studio::media::separator::VOCAL_SEP_MODELS[idx];
+            if let Some(app) = w.upgrade() {
+                app.set_busy_active(true);
+                app.set_busy_progress(0.02);
+                app.set_busy_label(SharedString::from(format!("Downloading {label}...")));
+                app.set_sep_status(SharedString::from(format!("Downloading {label}...")));
+            }
+            let b_dl = Arc::clone(&b);
+            let w_dl = w.clone();
+            let id_str = cat_id.to_string();
+            let label_str = label.to_string();
+            rt_s.spawn(async move {
+                let w_p = w_dl.clone();
+                let l_p = label_str.clone();
+                let res = b_dl
+                    .model_manager
+                    .download_model(&id_str, &b_dl.db, move |pct| {
+                        let w_in = w_p.clone();
+                        let l_in = l_p.clone();
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_in.upgrade() {
+                                app.set_busy_active(true);
+                                app.set_busy_progress(pct);
+                                app.set_busy_label(SharedString::from(format!(
+                                    "Downloading {l_in}... {:.0}%",
+                                    pct * 100.0
+                                )));
+                            }
+                        });
+                    })
+                    .await;
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_dl.upgrade() {
+                        app.set_busy_active(false);
+                        match res {
+                            Ok(_) => {
+                                app.set_sep_status(SharedString::from(format!(
+                                    "Downloaded '{label_str}'! Ready for 100% offline vocal separation."
+                                )));
+                                refresh_all_ui(&app, &b_dl);
+                            }
+                            Err(e) => {
+                                app.set_sep_status(SharedString::from(format!("Download failed: {e}")));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_s = Arc::clone(&rt);
+        ui.on_sep_run(move |model_idx, vocals_only| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_sep_input_path().to_string());
+            if !src.exists() {
+                app.set_sep_status("Please choose a song or video file first!".into());
+                return;
+            }
+            let idx = (model_idx.max(0) as usize).min(vaani_studio::media::separator::VOCAL_SEP_MODELS.len() - 1);
+            let (_cat_id, model_fname, label) = vaani_studio::media::separator::VOCAL_SEP_MODELS[idx];
+            app.set_busy_active(true);
+            app.set_busy_progress(-1.0);
+            app.set_busy_label(SharedString::from(format!(
+                "Removing music & extracting clean vocals via {label} (CPU offline)..."
+            )));
+            app.set_sep_status(SharedString::from(format!(
+                "Running {label} offline... this may take 30–120s on CPU depending on song length."
+            )));
+            let data_dir = b.data_dir.clone();
+            let models_dir = b.model_manager.models_dir().to_path_buf();
+            let fname_owned = model_fname.to_string();
+            let w_cb = w.clone();
+            rt_s.spawn_blocking(move || {
+                let res = vaani_studio::media::separator::separate_vocals_offline(
+                    &data_dir,
+                    &models_dir,
+                    &src,
+                    &fname_owned,
+                    vocals_only,
+                );
+                let installed = vaani_studio::media::separator::is_separator_engine_installed();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_busy_active(false);
+                        app.set_sep_engine_installed(installed);
+                        match res {
+                            Ok(sr) => {
+                                let v_str = sr.vocals_path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                                let i_str = sr.instrumental_path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                                app.set_sep_vocals_path(v_str.clone().into());
+                                app.set_sep_inst_path(i_str.into());
+                                if v_str.is_empty() {
+                                    app.set_sep_status(SharedString::from(format!(
+                                        "Separation finished in {:.1}s! Click 'Open Output Folder' to view stems.",
+                                        sr.elapsed_secs
+                                    )));
+                                } else {
+                                    app.set_sep_status(SharedString::from(format!(
+                                        "Clean human vocals extracted in {:.1}s! Listen or click 'Transcribe Clean Vocals' below.",
+                                        sr.elapsed_secs
+                                    )));
+                                }
+                            }
+                            Err(e) => {
+                                app.set_sep_status(SharedString::from(format!("{e}")));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let w = ui.as_weak();
+        let rt_p = Arc::clone(&rt);
+        let sf = Arc::clone(&media_stop_flag);
+        ui.on_sep_play_vocals(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_sep_vocals_path().to_string());
+            if !src.exists() {
+                app.set_sep_status("No clean vocals WAV generated yet.".into());
+                return;
+            }
+            sf.store(false, Ordering::SeqCst);
+            app.set_media_is_playing(true);
+            app.set_sep_status("Playing extracted clean vocals... (click Stop Vocals to stop)".into());
+            let w_cb = w.clone();
+            let sf_cb = Arc::clone(&sf);
+            rt_p.spawn_blocking(move || {
+                let res = vaani_studio::tts::play_audio_file_cancellable(&src, sf_cb);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_media_is_playing(false);
+                        match res {
+                            Ok(_) => app.set_sep_status("Playback finished.".into()),
+                            Err(e) => app.set_sep_status(SharedString::from(format!("Playback error: {e}"))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        ui.on_sep_open_folder(move || {
+            let out_dir = b.data_dir.join("separated_stems");
+            let _ = std::fs::create_dir_all(&out_dir);
+            vaani_studio::media::open_in_system_player(&out_dir);
+            if let Some(app) = w.upgrade() {
+                app.set_sep_status(SharedString::from(format!("Opened folder: {}", out_dir.display())));
+            }
+        });
+    }
+
+    {
+        let b = Arc::clone(&backend);
+        let w = ui.as_weak();
+        let rt_s = Arc::clone(&rt);
+        ui.on_sep_transcribe_vocals(move || {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_sep_vocals_path().to_string());
+            if !src.exists() {
+                app.set_sep_status("Extract clean vocals first before transcribing!".into());
+                return;
+            }
+            let lang_s = app.get_active_language_code().to_string();
+            let orig_name = src.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "clean_vocals.wav".into());
+            app.set_busy_active(true);
+            app.set_busy_progress(-1.0);
+            app.set_busy_label("Transcribing clean vocals (no background music)...".into());
+            app.set_sep_status("Transcribing clean vocals offline... please wait.".into());
+
+            let b_cb = Arc::clone(&b);
+            let w_cb = w.clone();
+            rt_s.spawn(async move {
+                let text_res: anyhow::Result<String> = if vaani_studio::asr::whisper_cpp::is_whisper_cli_available(&b_cb.data_dir) {
+                    if let Some(mp) = b_cb.model_manager.first_installed_by_kind(ModelKind::WhisperCpp) {
+                        let dd = b_cb.data_dir.clone();
+                        let s_in = src.clone();
+                        let ls = lang_s.clone();
+                        tokio::task::spawn_blocking(move || {
+                            vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&dd, &mp, &s_in, &ls)
+                        }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                    } else {
+                        let b_in = Arc::clone(&b_cb);
+                        let s_in = src.clone();
+                        let ls = lang_s.clone();
+                        tokio::task::spawn_blocking(move || {
+                            let engine = b_in.ensure_engine_for_language(&ls)?;
+                            let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                            let out = transcribe_audio_file_job(&s_in, &engine, None, &ls, false, &cancel, |_| {})?;
+                            Ok(out.transcript_text)
+                        }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                    }
+                } else {
+                    let b_in = Arc::clone(&b_cb);
+                    let s_in = src.clone();
+                    let ls = lang_s.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let engine = b_in.ensure_engine_for_language(&ls)?;
+                        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                        let out = transcribe_audio_file_job(&s_in, &engine, None, &ls, false, &cancel, |_| {})?;
+                        Ok(out.transcript_text)
+                    }).await.unwrap_or_else(|e| Err(anyhow::anyhow!("{e}")))
+                };
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() {
+                        app.set_busy_active(false);
+                        match text_res {
+                            Ok(text) => {
+                                let wc = text.split_whitespace().count();
+                                let lang_name = find_language(&lang_s).map(|l| l.name).unwrap_or("Hindi");
+                                let _ = b_cb.save_live_record(&text, &[], 0.0, &lang_s);
+                                app.set_editor_title(orig_name.into());
+                                app.set_editor_text(text.into());
+                                app.set_editor_metadata(SharedString::from(format!("Language: {lang_name} • Words: {wc} • Source: Clean Vocals")));
+                                app.set_sep_status(SharedString::from(format!("Transcribed clean vocals ({wc} words)! Opened in Editor.")));
+                                app.set_active_page(3);
+                                refresh_all_ui(&app, &b_cb);
+                            }
+                            Err(e) => {
+                                app.set_sep_status(SharedString::from(format!("Transcription failed: {e}")));
+                            }
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.18.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
