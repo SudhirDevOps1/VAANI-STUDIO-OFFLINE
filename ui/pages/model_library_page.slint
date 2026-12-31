@@ -5,6 +5,8 @@ export component ModelLibraryPage inherits Rectangle {
     in property <[ModelEntry]> models: [];
     in property <string> storage-usage-label: "0 MiB used";
     in property <string> model-notice: "";
+    in-out property <string> active-filter: "all";
+
     callback download-model(string);
     callback activate-model(string);
     callback verify-model(string);
@@ -16,7 +18,7 @@ export component ModelLibraryPage inherits Rectangle {
 
     VerticalLayout {
         padding: 16px;
-        spacing: 12px;
+        spacing: 10px;
 
         // Top Header + 1-Click Recommended Starter Pack
         Rectangle {
@@ -35,8 +37,8 @@ export component ModelLibraryPage inherits Rectangle {
                     alignment: center;
                     horizontal-stretch: 1;
                     spacing: 4px;
-                    Text { text: "Model Library — TinyASR, Whisper.cpp (Hindi/99 Langs) & Piper Neural Hindi TTS"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
-                    Text { text: root.model-notice != "" ? root.model-notice : "How it works: Install Silero VAD (required speech detector) + any Language Pack below. TinyLID & TinyPar are optional add-ons."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
+                    Text { text: "Model Library — TinyASR, Whisper.cpp (incl. Large-v3-Turbo), Piper TTS & Vosk"; color: Theme.text-primary; font-size: 14.5px; font-weight: 700; overflow: elide; }
+                    Text { text: root.model-notice != "" ? root.model-notice : "Every model card lists exact RAM, GPU requirement (CPU Only vs GPU), and Creator/License."; color: root.model-notice != "" ? Theme.accent-emerald : Theme.text-secondary; font-size: 11.5px; overflow: elide; }
                     Text { text: "Storage: " + root.storage-usage-label + " • Models are never downloaded automatically without your click."; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; }
                 }
 
@@ -60,6 +62,37 @@ export component ModelLibraryPage inherits Rectangle {
             }
         }
 
+        // Category Filter Tabs
+        HorizontalLayout {
+            spacing: 8px;
+            for tab in [
+                { key: "all", label: "All Models (19)" },
+                { key: "tinyasr", label: "TinyASR (Ultra-Fast CPU)" },
+                { key: "whisper", label: "Whisper.cpp (Hindi / 99 Langs)" },
+                { key: "piper", label: "Piper Neural TTS (Offline)" },
+                { key: "vosk", label: "Vosk Kaldi (Low-RAM STT)" },
+            ] : Rectangle {
+                height: 30px;
+                horizontal-stretch: 1;
+                border-radius: 8px;
+                background: root.active-filter == tab.key ? Theme.accent-blue
+                    : (ft-ta.has-hover ? Theme.bg-hover : Theme.bg-card);
+                border-width: 1px;
+                border-color: root.active-filter == tab.key ? Theme.accent-blue-bright : Theme.border-subtle;
+                animate background { duration: 120ms; easing: ease-out; }
+                ft-ta := TouchArea { mouse-cursor: pointer; clicked => { root.active-filter = tab.key; } }
+                Text {
+                    text: tab.label;
+                    color: #FFFFFF;
+                    font-size: 11px;
+                    font-weight: root.active-filter == tab.key ? 700 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+
         Rectangle {
             vertical-stretch: 1;
             border-radius: Theme.radius-lg;
@@ -78,10 +111,12 @@ export component ModelLibraryPage inherits Rectangle {
                     alignment: start;
 
                     for m in root.models : Rectangle {
-                        height: 74px;
+                        visible: root.active-filter == "all" || m.category == root.active-filter;
+                        height: (root.active-filter == "all" || m.category == root.active-filter) ? 90px : 0px;
+                        clip: true;
                         border-radius: Theme.radius-md;
                         background: Theme.bg-inset;
-                        border-width: 1px;
+                        border-width: (root.active-filter == "all" || m.category == root.active-filter) ? 1px : 0px;
                         border-color: m.active ? Theme.accent-blue : Theme.border-subtle;
 
                         HorizontalLayout {
@@ -92,16 +127,17 @@ export component ModelLibraryPage inherits Rectangle {
                             VerticalLayout {
                                 horizontal-stretch: 1;
                                 alignment: center;
-                                spacing: 4px;
+                                spacing: 3px;
 
                                 HorizontalLayout {
                                     spacing: 8px;
                                     Text { text: m.name; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; overflow: elide; }
                                     Text { text: m.size-label; color: Theme.accent-cyan; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
-                                    if m.required-core : Text { text: "REQUIRED ENGINE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+                                    if m.required-core : Text { text: "REQUIRED CORE"; color: Theme.accent-amber; font-size: 10px; font-weight: 700; vertical-alignment: center; }
                                 }
                                 Text { text: m.languages; color: Theme.text-secondary; font-size: 11.5px; overflow: elide; }
-                                Text { text: m.filename + " • " + m.status-text; color: Theme.text-muted; font-size: 10.5px; overflow: elide; }
+                                Text { text: m.spec-line; color: Theme.accent-emerald; font-size: 10.5px; font-weight: 600; overflow: elide; }
+                                Text { text: m.filename + " • " + m.status-text; color: Theme.text-muted; font-size: 10px; overflow: elide; }
                             }
 
                             HorizontalLayout {
@@ -129,7 +165,6 @@ export component ModelLibraryPage inherits Rectangle {
                                     vertical-alignment: center;
                                 }
 
-                                // Show Auto-Loaded badge for core helpers (silero_vad / tinylid / tinypar), Load/Active button for ASR packs
                                 if m.installed && (m.id == "silero_vad" || m.id == "tinylid" || m.id == "tinypar") : Rectangle {
                                     height: 30px; y: (parent.height - self.height) / 2; border-radius: 7px;
                                     background: Theme.accent-emerald.transparentize(0.84);
@@ -142,7 +177,7 @@ export component ModelLibraryPage inherits Rectangle {
                                     background: m.active ? Theme.accent-emerald.transparentize(0.8) : Theme.bg-pill;
                                     border-width: 1px; border-color: m.active ? Theme.accent-emerald : Theme.border-accent;
                                     ac-ta := TouchArea { mouse-cursor: pointer; clicked => { root.activate-model(m.id); } }
-                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: m.active ? "Active" : "Load Pack"; color: m.active ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                                    HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: m.active ? "Active" : "Use Model"; color: m.active ? Theme.accent-emerald : Theme.text-primary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
                                 }
 
                                 if m.installed : Rectangle {

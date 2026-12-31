@@ -134,6 +134,108 @@ fn main() -> anyhow::Result<()> {
                 return;
             }
 
+            let (stt_engine_id, whisper_sel, vosk_sel) = w
+                .upgrade()
+                .map(|app| (app.get_stt_engine(), app.get_selected_whisper_model(), app.get_selected_vosk_model()))
+                .unwrap_or((0, 0, 0));
+
+            // If user manually selected Whisper.cpp (1) or Vosk (2) in Audio Transcription Studio:
+            if stt_engine_id == 1 || stt_engine_id == 2 {
+                let first_path = paths[0].clone();
+                let data_dir = b.data_dir.clone();
+                let lang = b.settings.lock().active_language_code.clone();
+                let b_alt = Arc::clone(&b);
+                let w_alt = w.clone();
+
+                if stt_engine_id == 1 {
+                    let chosen_id = match whisper_sel {
+                        1 => Some("whisper-tiny"),
+                        2 => Some("whisper-base"),
+                        3 => Some("whisper-small"),
+                        4 => Some("whisper-large-v3-turbo-q5"),
+                        5 => Some("whisper-medium"),
+                        _ => None,
+                    };
+                    let model_path = chosen_id
+                        .and_then(|id| find_catalog_item(id).map(|item| b.model_manager.local_path(item)))
+                        .filter(|p| p.exists())
+                        .or_else(|| {
+                            if chosen_id.is_none() {
+                                b.model_manager.first_installed_by_kind(ModelKind::WhisperCpp)
+                            } else {
+                                None
+                            }
+                        });
+                    let Some(mp) = model_path else {
+                        if let Some(app) = w.upgrade() {
+                            app.set_stt_notice("Selected Whisper.cpp model is not downloaded yet. Click 'Download Models →' (Whisper.cpp tab) first!".into());
+                        }
+                        return;
+                    };
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_notice("Transcribing offline via Whisper.cpp (converting to 16kHz WAV)...".into());
+                        app.set_is_batch_processing(true);
+                    }
+                    rt_bg.spawn_blocking(move || {
+                        let res = vaani_studio::asr::whisper_cpp::transcribe_with_whisper_cpp(&data_dir, &mp, &first_path, &lang);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_alt.upgrade() {
+                                app.set_is_batch_processing(false);
+                                match res {
+                                    Ok(text) => {
+                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Whisper.cpp Transcript".into());
+                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
+                                        app.set_editor_title(title.into());
+                                        app.set_editor_text(text.into());
+                                        app.set_stt_notice("Whisper.cpp transcription complete! Opened in Transcript Editor.".into());
+                                        app.set_active_page(3);
+                                        refresh_all_ui(&app, &b_alt);
+                                    }
+                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                } else {
+                    let vosk_id = if vosk_sel == 1 { "vosk-en-in-small" } else { "vosk-hi-small" };
+                    let model_dir = find_catalog_item(vosk_id)
+                        .map(|item| b.model_manager.local_path(item))
+                        .filter(|p| p.is_dir())
+                        .or_else(|| b.model_manager.first_installed_by_kind(ModelKind::Vosk));
+                    let Some(md) = model_dir else {
+                        if let Some(app) = w.upgrade() {
+                            app.set_stt_notice("Selected Vosk model is not downloaded yet. Click 'Download Models →' (Vosk tab) first!".into());
+                        }
+                        return;
+                    };
+                    if let Some(app) = w.upgrade() {
+                        app.set_stt_notice("Transcribing offline via Vosk Kaldi...".into());
+                        app.set_is_batch_processing(true);
+                    }
+                    rt_bg.spawn_blocking(move || {
+                        let res = vaani_studio::asr::vosk_runner::transcribe_with_vosk(&data_dir, &md, &first_path);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = w_alt.upgrade() {
+                                app.set_is_batch_processing(false);
+                                match res {
+                                    Ok(text) => {
+                                        let title = first_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Vosk Transcript".into());
+                                        let _ = b_alt.save_live_record(&text, &[], 0.0, &lang);
+                                        app.set_editor_title(title.into());
+                                        app.set_editor_text(text.into());
+                                        app.set_stt_notice("Vosk transcription complete! Opened in Transcript Editor.".into());
+                                        app.set_active_page(3);
+                                        refresh_all_ui(&app, &b_alt);
+                                    }
+                                    Err(e) => app.set_stt_notice(SharedString::from(format!("{e}"))),
+                                }
+                            }
+                        });
+                    });
+                }
+                return;
+            }
+
             let cfg = b.settings.lock().clone();
             let engine = match b.ensure_engine_for_language(&cfg.active_language_code) {
                 Ok(e) => e,
@@ -1155,7 +1257,7 @@ fn main() -> anyhow::Result<()> {
         let rt_tts = Arc::clone(&rt);
         let voices = local_voices.clone();
         let stop_f = Arc::clone(&tts_stop_flag);
-        ui.on_tts_speak_now(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate| {
+        ui.on_tts_speak_now(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate, vocal_preset_id| {
             stop_f.store(false, Ordering::SeqCst);
             if let Some(app) = w.upgrade() {
                 app.set_tts_speaking(true);
@@ -1194,7 +1296,11 @@ fn main() -> anyhow::Result<()> {
                                                 app.set_tts_status("Playing Piper Neural Hindi audio... (click Stop to cancel)".into());
                                             }
                                         });
-                                        match vaani_studio::tts::play_audio_file_cancellable(&tmp, Arc::clone(&sf)) {
+                                        let play_target = if vocal_preset_id > 0 {
+                                            let mastered = data_dir.join("piper_mastered_tmp.wav");
+                                            if vaani_studio::audio::master_audio_file_to_wav(&tmp, &mastered, vaani_studio::audio::VocalPreset::from_id(vocal_preset_id), true).is_ok() { mastered } else { tmp.clone() }
+                                        } else { tmp.clone() };
+                                        match vaani_studio::tts::play_audio_file_cancellable(&play_target, Arc::clone(&sf)) {
                                             Ok(true) => "Finished speaking via Piper Neural Offline Hindi TTS.".to_string(),
                                             Ok(false) => "Stopped playback.".to_string(),
                                             Err(e) => format!("Audio playback error: {e}"),
@@ -1227,7 +1333,15 @@ fn main() -> anyhow::Result<()> {
                                     }
                                 });
                                 let sf_play = Arc::clone(&sf);
-                                match tokio::task::spawn_blocking(move || vaani_studio::tts::play_audio_file_cancellable(&tmp, sf_play)).await {
+                                let vp_id = vocal_preset_id;
+                                let d_dir = data_dir.clone();
+                                match tokio::task::spawn_blocking(move || {
+                                    let play_target = if vp_id > 0 {
+                                        let mastered = d_dir.join("edge_mastered_tmp.wav");
+                                        if vaani_studio::audio::master_audio_file_to_wav(&tmp, &mastered, vaani_studio::audio::VocalPreset::from_id(vp_id), true).is_ok() { mastered } else { tmp.clone() }
+                                    } else { tmp.clone() };
+                                    vaani_studio::tts::play_audio_file_cancellable(&play_target, sf_play)
+                                }).await {
                                     Ok(Ok(true)) => format!("Finished speaking via Edge Neural TTS ({edge_code})."),
                                     Ok(Ok(false)) => "Stopped playback.".to_string(),
                                     Ok(Err(e)) => format!("Audio playback error: {e}"),
@@ -1244,7 +1358,8 @@ fn main() -> anyhow::Result<()> {
                 }
                 3 => {
                     let cfg = b_cb.settings.lock().clone();
-                    let tmp = b_cb.data_dir.join("cloud_tts_tmp.mp3");
+                    let data_dir = b_cb.data_dir.clone();
+                    let tmp = data_dir.join("cloud_tts_tmp.mp3");
                     rt_tts.spawn(async move {
                         let req = vaani_studio::tts::TtsRequest {
                             text: txt, use_cloud_api: true, local_voice: v_name, rate, volume: 100,
@@ -1254,7 +1369,15 @@ fn main() -> anyhow::Result<()> {
                         let msg = match vaani_studio::tts::synthesize_cloud_api(&req, &tmp).await {
                             Ok(_) => {
                                 let sf_play = Arc::clone(&sf);
-                                match tokio::task::spawn_blocking(move || vaani_studio::tts::play_audio_file_cancellable(&tmp, sf_play)).await {
+                                let vp_id = vocal_preset_id;
+                                let d_dir = data_dir.clone();
+                                match tokio::task::spawn_blocking(move || {
+                                    let play_target = if vp_id > 0 {
+                                        let mastered = d_dir.join("edge_mastered_tmp.wav");
+                                        if vaani_studio::audio::master_audio_file_to_wav(&tmp, &mastered, vaani_studio::audio::VocalPreset::from_id(vp_id), true).is_ok() { mastered } else { tmp.clone() }
+                                    } else { tmp.clone() };
+                                    vaani_studio::tts::play_audio_file_cancellable(&play_target, sf_play)
+                                }).await {
                                     Ok(Ok(true)) => "Finished playing Cloud API TTS audio.".to_string(),
                                     Ok(Ok(false)) => "Stopped playback.".to_string(),
                                     Ok(Err(e)) => format!("Playback error: {e}"),
@@ -1296,8 +1419,8 @@ fn main() -> anyhow::Result<()> {
         let w = ui.as_weak();
         let rt_tts = Arc::clone(&rt);
         let voices = local_voices.clone();
-        ui.on_tts_export_audio(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate| {
-            let ext = if engine_id == 2 || engine_id == 3 { "mp3" } else { "wav" };
+        ui.on_tts_export_audio(move |text, engine_id, voice_idx, piper_idx, edge_idx, rate, vocal_preset_id| {
+            let ext = if vocal_preset_id > 0 { "wav" } else if engine_id == 2 || engine_id == 3 { "mp3" } else { "wav" };
             let Some(dest) = rfd::FileDialog::new().set_file_name(format!("vaani-speech.{ext}")).save_file() else { return; };
             if let Some(app) = w.upgrade() {
                 app.set_tts_status("Exporting synthesized audio...".into());
@@ -1325,10 +1448,17 @@ fn main() -> anyhow::Result<()> {
                     let sf = std::sync::atomic::AtomicBool::new(false);
                     rt_tts.spawn_blocking(move || {
                         let msg = match model_path {
-                            Some(mp) => match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, rate, &dest, &sf) {
+                            Some(mp) => {
+                                let raw_dest = if vocal_preset_id > 0 { data_dir.join("piper_raw_export.wav") } else { dest.clone() };
+                                match vaani_studio::tts::synthesize_piper_wav(&data_dir, &txt, &mp, rate, &raw_dest, &sf) {
+                                    Ok(_) if vocal_preset_id > 0 => match vaani_studio::audio::master_audio_file_to_wav(&raw_dest, &dest, vaani_studio::audio::VocalPreset::from_id(vocal_preset_id), true) {
+                                        Ok(_) => format!("Saved Studio-Mastered Piper WAV to {}", dest.display()),
+                                        Err(e) => format!("Mastering error: {e}"),
+                                    },
                                 Ok(_) => format!("Saved Piper Neural Hindi WAV to {}", dest.display()),
-                                Err(e) => format!("{e}"),
-                            },
+                                    Err(e) => format!("{e}"),
+                                }
+                            }
                             None => "Download a Piper Hindi voice in Model Manager first.".to_string(),
                         };
                         let _ = slint::invoke_from_event_loop(move || {
@@ -1338,8 +1468,20 @@ fn main() -> anyhow::Result<()> {
                 }
                 2 => {
                     let sf = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let d_dir = b_cb.data_dir.clone();
                     rt_tts.spawn(async move {
-                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3_async(&txt, &edge_code, &edge_locale, rate, &dest, sf).await {
+                        let raw_dest = if vocal_preset_id > 0 { d_dir.join("edge_raw_export.mp3") } else { dest.clone() };
+                        let msg = match vaani_studio::tts::synthesize_edge_tts_mp3_async(&txt, &edge_code, &edge_locale, rate, &raw_dest, sf).await {
+                            Ok(_) if vocal_preset_id > 0 => {
+                                let dest_c = dest.clone();
+                                let res_m = tokio::task::spawn_blocking(move || {
+                                    vaani_studio::audio::master_audio_file_to_wav(&raw_dest, &dest_c, vaani_studio::audio::VocalPreset::from_id(vocal_preset_id), true)
+                                }).await;
+                                match res_m {
+                                    Ok(Ok(_)) => format!("Saved Studio-Mastered Edge Neural WAV to {}", dest.display()),
+                                    _ => format!("Saved raw audio (mastering skipped) to {}", dest.display()),
+                                }
+                            }
                             Ok(_) => format!("Saved Edge Neural MP3 to {}", dest.display()),
                             Err(e) => format!("{e}"),
                         };
@@ -1661,7 +1803,8 @@ fn main() -> anyhow::Result<()> {
                         match res {
                             Ok(_) => {
                                 app.set_whisper_engine_installed(true);
-                                app.set_media_status("Whisper.cpp Windows engine installed! Select an audio file and click Whisper.cpp (Offline).".into());
+                                app.set_media_status("Whisper.cpp Windows engine installed! Ready in Audio Transcription & Media Studio.".into());
+                                app.set_stt_notice("Whisper.cpp Windows engine ready! Pick a model below and click Browse Audio Files.".into());
                             }
                             Err(e) => app.set_media_status(SharedString::from(format!("Whisper.cpp install failed: {e}"))),
                         }
@@ -1671,7 +1814,33 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.9.0 UI started");
+    {
+        let w = ui.as_weak();
+        let rt_mv = Arc::clone(&rt);
+        ui.on_media_master_vocal(move |preset_id, do_trim| {
+            let Some(app) = w.upgrade() else { return; };
+            let src = std::path::PathBuf::from(app.get_selected_media_path().to_string());
+            if !src.exists() {
+                app.set_media_status("Choose an audio file first to enhance & master vocals.".into());
+                return;
+            }
+            let Some(dest) = rfd::FileDialog::new().set_file_name("vaani-studio-mastered.wav").save_file() else { return; };
+            let preset = vaani_studio::audio::VocalPreset::from_id(preset_id);
+            app.set_media_status(SharedString::from(format!("Applying {} vocal mastering offline...", preset.label())));
+            let w_cb = w.clone();
+            rt_mv.spawn_blocking(move || {
+                let msg = match vaani_studio::audio::master_audio_file_to_wav(&src, &dest, preset, do_trim) {
+                    Ok(dur) => format!("Mastered {dur:.1}s studio vocal ({}) to {}", preset.label(), dest.display()),
+                    Err(e) => format!("Vocal mastering error: {e}"),
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = w_cb.upgrade() { app.set_media_status(msg.into()); }
+                });
+            });
+        });
+    }
+
+    info!("Vaani Studio v0.10.0 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {
@@ -1814,6 +1983,8 @@ fn refresh_all_ui(ui: &AppWindow, backend: &AppBackend) {
                 languages: m.languages_label.into(),
                 size_label: m.approx_size_label.into(),
                 filename: m.local_filename.into(),
+                spec_line: m.spec_summary().into(),
+                category: m.kind.category_tag().into(),
                 installed,
                 active: installed && m.id == active_pack,
                 downloading: false,

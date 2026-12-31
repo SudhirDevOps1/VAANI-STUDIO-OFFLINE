@@ -65,7 +65,7 @@ Vaani Studio **never bundles large models in the installer** and **never downloa
 ---
 
 
-### Optional Multi-Engine STT & Neural Hindi TTS Models (v0.9.0)
+### Optional Multi-Engine STT & Neural Hindi TTS Models (v0.10.0)
 | Model | Engine | Size | Languages | Official Source |
 | :--- | :--- | :---: | :--- | :--- |
 | **Whisper.cpp Tiny** (`ggml-tiny.bin`) | Whisper.cpp | 77.7 MB | 99 languages incl. Hindi & English | [HuggingFace](https://huggingface.co/ggerganov/whisper.cpp) · [GitHub](https://github.com/ggml-org/whisper.cpp) |
@@ -76,7 +76,7 @@ Vaani Studio **never bundles large models in the installer** and **never downloa
 
 ## Quick Start (Windows 10 / 11)
 
-1. Download **`VaaniStudio-Setup-0.9.0-x64.exe`** from [GitHub Releases](https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest) and run the installer.
+1. Download **`VaaniStudio-Setup-0.10.0-x64.exe`** from [GitHub Releases](https://github.com/SudhirDevOps1/VAANI-STUDIO-OFFLINE/releases/latest) and run the installer.
 2. Open **Vaani Studio** → go to **Model Manager** → click **Quick Setup (VAD + Hindi + English)** (or download your preferred regional pack).
 3. Return to **Dashboard** or **Live Voice Typing**, pick your language, and press **Start** — or drop any WAV/MP3/FLAC/OGG/M4A file into **Audio Transcription**.
 
@@ -99,7 +99,7 @@ iscc installer\vaani-studio.iss
 
 ---
 
-## New in v0.4.0 – v0.9.0
+## New in v0.4.0 – v0.10.0
 - **In-App Update Checker:** Automatically checks GitHub Releases on startup (and on demand) and surfaces a 1-click update pill in the TopBar whenever a new version is published.
 - **TTS Voice Studio (Local + Cloud API):** Offline Windows SAPI text-to-speech (Speak Aloud & Save `.wav`) plus optional OpenAI-compatible `/v1/audio/speech` API synthesis (OpenAI, Kokoro-FastAPI, Piper HTTP).
 - **Hybrid STT Option:** Offline TinyASR remains the default engine; optionally transcribe audio via any OpenAI-compatible `/v1/audio/transcriptions` endpoint (OpenAI, Groq, local `whisper.cpp`).

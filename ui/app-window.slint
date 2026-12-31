@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     // In-App Updater State
     in property <bool> update-available: false;
     in property <string> update-label: "";
-    in property <string> update-status-text: "Version 0.9.0 (Up to date)";
+    in property <string> update-status-text: "Version 0.10.0 (Up to date)";
 
     in property <string> active-language-name: "Hindi";
     in property <string> language-mode-badge: "Manual";
@@ -74,6 +74,11 @@ export component AppWindow inherits Window {
     in property <bool> piper-installing: false;
     in property <string> active-piper-voice: "No Piper voice downloaded yet";
     in-out property <int> tts-rate: 0;
+    in-out property <int> tts-vocal-preset: 0;
+    in-out property <int> stt-engine: 0;
+    in-out property <int> selected-whisper-model: 0;
+    in-out property <int> selected-vosk-model: 0;
+    in property <string> stt-notice: "";
     in property <string> tts-status: "Select Windows SAPI, Piper Neural (Hindi Offline), Edge Neural (Free), or Cloud API.";
     in property <bool> tts-speaking: false;
 
@@ -152,9 +157,9 @@ export component AppWindow inherits Window {
     callback open-update-url();
     callback open-external-url(string);
     callback save-api-settings(string, string, string, string, string);
-    callback tts-speak-now(string, int, int, int, int, int);
+    callback tts-speak-now(string, int, int, int, int, int, int);
     callback tts-stop();
-    callback tts-export-audio(string, int, int, int, int, int);
+    callback tts-export-audio(string, int, int, int, int, int, int);
     callback tts-install-piper();
     callback media-transcribe-whisper();
     callback media-install-whisper();
@@ -162,6 +167,7 @@ export component AppWindow inherits Window {
     callback media-pick-file();
     callback media-extract-video(string, string);
     callback media-cut-clip(string, string, bool);
+    callback media-master-vocal(int, bool);
     callback media-extract-and-transcribe(string, string);
     callback media-transcribe-cloud();
 
@@ -247,10 +253,17 @@ export component AppWindow inherits Window {
                 if root.active-page == 2 : AudioTranscriptionPage {
                     jobs: root.audio-jobs;
                     is-processing: root.is-batch-processing;
+                    stt-engine <=> root.stt-engine;
+                    selected-whisper-model <=> root.selected-whisper-model;
+                    selected-vosk-model <=> root.selected-vosk-model;
+                    whisper-engine-installed: root.whisper-engine-installed;
+                    stt-notice: root.stt-notice;
                     browse-files => { root.browse-audio-files(); }
                     cancel-batch => { root.cancel-batch(); }
                     open-job-in-editor(id) => { root.open-job-in-editor(id); }
                     export-job(id, fmt) => { root.export-job(id, fmt); }
+                    install-whisper-engine => { root.media-install-whisper(); }
+                    open-model-manager => { root.active-page = 5; }
                 }
 
                 if root.active-page == 3 : TranscriptEditorPage {
@@ -355,11 +368,12 @@ export component AppWindow inherits Window {
                     piper-installing: root.piper-installing;
                     active-piper-voice: root.active-piper-voice;
                     speech-rate <=> root.tts-rate;
+                    vocal-preset <=> root.tts-vocal-preset;
                     tts-status: root.tts-status;
                     is-speaking: root.tts-speaking;
-                    speak-now(txt, eng, vi, pvi, evi, r) => { root.tts-speak-now(txt, eng, vi, pvi, evi, r); }
+                    speak-now(txt, eng, vi, pvi, evi, r, vp) => { root.tts-speak-now(txt, eng, vi, pvi, evi, r, vp); }
                     stop-speaking => { root.tts-stop(); }
-                    export-audio(txt, eng, vi, pvi, evi, r) => { root.tts-export-audio(txt, eng, vi, pvi, evi, r); }
+                    export-audio(txt, eng, vi, pvi, evi, r, vp) => { root.tts-export-audio(txt, eng, vi, pvi, evi, r, vp); }
                     install-piper-engine => { root.tts-install-piper(); }
                     open-model-manager => { root.active-page = 5; }
                 }
@@ -372,6 +386,7 @@ export component AppWindow inherits Window {
                     pick-media-file => { root.media-pick-file(); }
                     extract-video-audio(s, e) => { root.media-extract-video(s, e); }
                     cut-audio-clip(s, e, n) => { root.media-cut-clip(s, e, n); }
+                    master-vocal-audio(vp, ts) => { root.media-master-vocal(vp, ts); }
                     extract-and-transcribe(s, e) => { root.media-extract-and-transcribe(s, e); }
                     transcribe-via-cloud-api => { root.media-transcribe-cloud(); }
                     transcribe-via-whisper => { root.media-transcribe-whisper(); }

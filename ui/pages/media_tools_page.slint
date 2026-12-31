@@ -6,6 +6,8 @@ export component MediaToolsPage inherits Rectangle {
     in-out property <string> clip-start-secs: "0";
     in-out property <string> clip-end-secs: "30";
     in-out property <bool> normalize-audio: true;
+    in-out property <int> vocal-preset: 1;
+    in-out property <bool> trim-silence: true;
     in property <string> media-status: "Select any Video (MP4/MKV/MOV/WEBM) or Audio (WAV/MP3/FLAC/OGG/M4A) file.";
     in property <bool> ffmpeg-available: false;
     in property <bool> whisper-engine-installed: false;
@@ -13,6 +15,7 @@ export component MediaToolsPage inherits Rectangle {
     callback pick-media-file();
     callback extract-video-audio(string, string);
     callback cut-audio-clip(string, string, bool);
+    callback master-vocal-audio(int, bool);
     callback extract-and-transcribe(string, string);
     callback transcribe-via-cloud-api();
     callback transcribe-via-whisper();
@@ -47,7 +50,7 @@ export component MediaToolsPage inherits Rectangle {
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
-                        Text { text: "Media Studio — Video-to-Audio, Clip Cutter & Multi-Engine STT"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
+                        Text { text: "Media Studio — Video-to-Audio, Clip Cutter, Vocal Mastering & Multi-Engine STT"; color: Theme.text-primary; font-size: 15px; font-weight: 700; }
                         Text { text: root.media-status; color: Theme.accent-cyan; font-size: 11.5px; overflow: elide; }
                     }
 
@@ -63,7 +66,7 @@ export component MediaToolsPage inherits Rectangle {
                 }
             }
 
-            // Active File + Trim Range Card
+            // Active File + Trim Range + Studio Vocal Mastering Card
             Rectangle {
                 border-radius: Theme.radius-lg;
                 background: Theme.bg-card;
@@ -138,7 +141,37 @@ export component MediaToolsPage inherits Rectangle {
                         }
                     }
 
-                    // Row 2: Multi-Engine Speech-to-Text
+                    // Row 2: Studio Vocal Mastering (100% Offline Pure-Rust DSP)
+                    Text { text: "Studio Vocal Mastering & Noise Cleanup (100% Offline — Great for Mic / Reels / YouTube)"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for vp in [
+                            { id: 1, label: "Podcast Warm" },
+                            { id: 2, label: "Studio Crisp / Reels" },
+                            { id: 3, label: "Radio Deep" },
+                        ] : Rectangle {
+                            height: 32px; border-radius: 8px;
+                            background: root.vocal-preset == vp.id ? Theme.accent-purple : Theme.bg-pill;
+                            vp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.vocal-preset = vp.id; } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: vp.label; color: #FFFFFF; font-size: 11.5px; font-weight: 600; vertical-alignment: center; } }
+                        }
+
+                        Rectangle {
+                            height: 32px; border-radius: 8px;
+                            background: root.trim-silence ? Theme.accent-emerald.transparentize(0.82) : Theme.bg-pill;
+                            border-width: 1px; border-color: root.trim-silence ? Theme.accent-emerald : Theme.border-subtle;
+                            ts-ta := TouchArea { mouse-cursor: pointer; clicked => { root.trim-silence = !root.trim-silence; } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: root.trim-silence ? "Trim Silence: ON" : "Trim Silence: OFF"; color: root.trim-silence ? Theme.accent-emerald : Theme.text-secondary; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                        }
+
+                        Rectangle {
+                            height: 32px; border-radius: 8px; background: Theme.grad-purple-btn;
+                            mv-ta := TouchArea { mouse-cursor: pointer; clicked => { root.master-vocal-audio(root.vocal-preset, root.trim-silence); } }
+                            HorizontalLayout { padding-left: 14px; padding-right: 14px; Text { text: "Enhance & Save Studio WAV"; color: #FFFFFF; font-size: 11.5px; font-weight: 700; vertical-alignment: center; } }
+                        }
+                    }
+
+                    // Row 3: Multi-Engine Speech-to-Text
                     Text { text: "Transcribe Selected File (Choose Engine)"; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; }
                     HorizontalLayout {
                         spacing: 10px;

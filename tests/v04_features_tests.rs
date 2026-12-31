@@ -62,3 +62,22 @@ fn test_tts_hindi_chunking_and_piper_rate() {
     assert_eq!(vaani_studio::tts::piper_length_scale_from_rate(0), 1.0);
     assert!(vaani_studio::tts::piper_length_scale_from_rate(4) < 0.8);
 }
+
+
+#[test]
+fn test_studio_vocal_mastering_and_model_specs() {
+    let mut pcm: Vec<f32> = (0..16000)
+        .map(|i| 0.15 * (2.0 * std::f32::consts::PI * 300.0 * i as f32 / 16000.0).sin())
+        .collect();
+    vaani_studio::audio::apply_vocal_mastering(&mut pcm, 16000, vaani_studio::audio::VocalPreset::StudioCrisp);
+    let peak = pcm.iter().fold(0.0_f32, |a, &b| a.max(b.abs()));
+    assert!(peak > 0.7 && peak <= 0.99, "Expected normalized peak, got {peak}");
+
+    let catalog = vaani_studio::models::official_model_catalog();
+    assert!(catalog.len() >= 19);
+    for m in catalog {
+        let spec = m.spec_summary();
+        assert!(spec.contains("RAM:"));
+        assert!(spec.contains("By:"));
+    }
+}

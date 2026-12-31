@@ -5,19 +5,135 @@ import { EmptyState } from "../components/empty_state.slint";
 export component AudioTranscriptionPage inherits Rectangle {
     in property <[AudioJobRow]> jobs: [];
     in property <bool> is-processing: false;
+    // 0 = TinyASR (Built-in Fast Offline), 1 = Whisper.cpp (High Accuracy), 2 = Vosk (Offline Kaldi)
+    in-out property <int> stt-engine: 0;
+    // Manual Whisper model picker: 0=Auto, 1=Tiny, 2=Base, 3=Small, 4=Large-v3-Turbo Q5, 5=Medium
+    in-out property <int> selected-whisper-model: 0;
+    // Manual Vosk model picker: 0=Hindi Small, 1=Indian English Small
+    in-out property <int> selected-vosk-model: 0;
+    in property <bool> whisper-engine-installed: false;
+    in property <string> stt-notice: "";
+
     callback browse-files();
     callback cancel-batch();
     callback open-job-in-editor(string);
     callback export-job(string, string);
+    callback install-whisper-engine();
+    callback open-model-manager();
 
     background: transparent;
 
     VerticalLayout {
         padding: 16px;
-        spacing: 14px;
+        spacing: 12px;
+
+        // Multi-Engine STT Selector & Manual Model Picker Card
+        Rectangle {
+            border-radius: Theme.radius-lg;
+            background: Theme.bg-card;
+            border-width: 1px;
+            border-color: Theme.border-subtle;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Choose Speech-to-Text Engine (Manually Select Engine & Model)"; color: Theme.text-primary; font-size: 13.5px; font-weight: 700; vertical-alignment: center; }
+                    Rectangle {
+                        height: 26px; border-radius: 6px; background: Theme.bg-pill; border-width: 1px; border-color: Theme.border-accent;
+                        mm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-model-manager(); } }
+                        HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Download Models →"; color: Theme.accent-cyan; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    for eng in [
+                        { id: 0, label: "TinyASR (Ultra-Fast Built-in Offline)" },
+                        { id: 1, label: "Whisper.cpp (Best Hindi / Hinglish / 99 Langs)" },
+                        { id: 2, label: "Vosk Kaldi (Low-RAM Offline Hindi / EN-IN)" },
+                    ] : Rectangle {
+                        height: 34px;
+                        horizontal-stretch: 1;
+                        border-radius: 8px;
+                        background: root.stt-engine == eng.id ? Theme.accent-blue
+                            : (se-ta.has-hover ? Theme.bg-hover : Theme.bg-pill);
+                        border-width: 1px;
+                        border-color: root.stt-engine == eng.id ? Theme.accent-blue-bright : Theme.border-subtle;
+                        animate background { duration: 120ms; easing: ease-out; }
+                        se-ta := TouchArea { mouse-cursor: pointer; clicked => { root.stt-engine = eng.id; } }
+                        Text {
+                            text: eng.label;
+                            color: #FFFFFF;
+                            font-size: 11.5px;
+                            font-weight: root.stt-engine == eng.id ? 700 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                // Manual Whisper.cpp Model Picker + 1-Click Engine Installer
+                if root.stt-engine == 1 : VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        alignment: space-between;
+                        Text {
+                            text: "Whisper.cpp Engine: " + (root.whisper-engine-installed ? "Ready ✓  •  Step 1: Pick model below  •  Step 2: Click Browse Audio Files" : "Not installed yet — click green button on right to install in 1 click!");
+                            color: root.whisper-engine-installed ? Theme.accent-emerald : Theme.accent-amber;
+                            font-size: 11.5px; font-weight: 600; vertical-alignment: center;
+                        }
+                        if !root.whisper-engine-installed : Rectangle {
+                            height: 28px; border-radius: 7px; background: Theme.accent-emerald.transparentize(0.8); border-width: 1px; border-color: Theme.accent-emerald;
+                            iw-ta := TouchArea { mouse-cursor: pointer; clicked => { root.install-whisper-engine(); } }
+                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Install Whisper.cpp Engine"; color: Theme.accent-emerald; font-size: 11px; font-weight: 700; vertical-alignment: center; } }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text { text: "Whisper Model:"; width: 96px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                        for wm in [
+                            { id: 0, label: "Auto" },
+                            { id: 1, label: "Tiny (78MB)" },
+                            { id: 2, label: "Base (148MB)" },
+                            { id: 3, label: "Small (488MB)" },
+                            { id: 4, label: "Large-v3-Turbo Q5" },
+                            { id: 5, label: "Medium (1.5GB)" },
+                        ] : Rectangle {
+                            height: 28px; horizontal-stretch: 1; border-radius: 7px;
+                            background: root.selected-whisper-model == wm.id ? Theme.accent-blue : Theme.bg-pill;
+                            wm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-whisper-model = wm.id; } }
+                            Text { text: wm.label; color: #FFFFFF; font-size: 10.5px; font-weight: root.selected-whisper-model == wm.id ? 700 : 500; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+
+                // Manual Vosk Model Picker
+                if root.stt-engine == 2 : HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Vosk Model:"; width: 84px; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; }
+                    for vm in [
+                        { id: 0, label: "Vosk Small Hindi (42 MB)" },
+                        { id: 1, label: "Vosk Small Indian English (36 MB)" },
+                    ] : Rectangle {
+                        height: 28px; border-radius: 7px;
+                        background: root.selected-vosk-model == vm.id ? Theme.accent-blue : Theme.bg-pill;
+                        vm-ta := TouchArea { mouse-cursor: pointer; clicked => { root.selected-vosk-model = vm.id; } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: vm.label; color: #FFFFFF; font-size: 11px; font-weight: 600; vertical-alignment: center; } }
+                    }
+                    Text { text: "Requires `pip install vosk` once • Download model in Model Manager"; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                }
+
+                if root.stt-notice != "" : Text { text: root.stt-notice; color: Theme.accent-cyan; font-size: 11.5px; wrap: word-wrap; }
+            }
+        }
 
         Rectangle {
-            height: 140px;
+            height: 112px;
             border-radius: Theme.radius-lg;
             background: drop-ta.has-hover ? #101E3D : Theme.bg-card;
             border-width: 1.5px;
@@ -30,13 +146,18 @@ export component AudioTranscriptionPage inherits Rectangle {
 
             VerticalLayout {
                 alignment: center;
-                spacing: 8px;
+                spacing: 6px;
                 HorizontalLayout {
                     alignment: center;
-                    Image { source: @image-url("../icons/folder.svg"); colorize: Theme.accent-cyan; width: 30px; height: 30px; }
+                    Image { source: @image-url("../icons/folder.svg"); colorize: Theme.accent-cyan; width: 26px; height: 26px; }
                 }
-                Text { text: "Audio Transcription Studio — Click to Select Audio Files (Batch Supported)"; color: Theme.text-primary; font-size: 15px; font-weight: 700; horizontal-alignment: center; }
-                Text { text: "Decoded locally via Symphonia (WAV, MP3, FLAC, OGG, M4A) with optional FFmpeg fallback • Resampled to 16 kHz mono for TinyASR"; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: center; }
+                Text {
+                    text: root.stt-engine == 1 ? "Click to Select Audio File(s) — Transcribe Offline via Whisper.cpp"
+                        : (root.stt-engine == 2 ? "Click to Select Audio File(s) — Transcribe Offline via Vosk Kaldi"
+                        : "Audio Transcription Studio — Click to Select Audio Files (Batch Supported)");
+                    color: Theme.text-primary; font-size: 14.5px; font-weight: 700; horizontal-alignment: center;
+                }
+                Text { text: "Supports WAV, MP3, FLAC, OGG, M4A • Auto-decoded to 16 kHz mono offline"; color: Theme.text-secondary; font-size: 11.5px; horizontal-alignment: center; }
             }
         }
 
@@ -63,7 +184,7 @@ export component AudioTranscriptionPage inherits Rectangle {
             if root.jobs.length == 0 : EmptyState {
                 icon-source: @image-url("../icons/music.svg");
                 title: "No audio files queued";
-                subtitle: "Add WAV, MP3, FLAC, OGG, or M4A recordings to transcribe offline with word-level timestamps.";
+                subtitle: "Choose TinyASR, Whisper.cpp, or Vosk above and select WAV, MP3, FLAC, OGG, or M4A files.";
                 action-label: "Browse Audio Files";
                 action-clicked => { root.browse-files(); }
             }

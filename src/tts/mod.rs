@@ -20,6 +20,8 @@ pub const EDGE_NEURAL_VOICES: &[(&str, &str, &str)] = &[
     ("hi-IN-MadhurNeural", "hi-IN", "Hindi Male (Madhur Neural)"),
     ("en-IN-NeerjaNeural", "en-IN", "Indian English Female (Neerja)"),
     ("en-IN-PrabhatNeural", "en-IN", "Indian English Male (Prabhat)"),
+    ("en-US-AvaMultilingualNeural", "en-US", "Hinglish Female (Ava Multi)"),
+    ("en-US-AndrewMultilingualNeural", "en-US", "Hinglish Male (Andrew Multi)"),
     ("bn-IN-TanishaaNeural", "bn-IN", "Bengali Female (Tanishaa)"),
     ("mr-IN-AarohiNeural", "mr-IN", "Marathi Female (Aarohi)"),
     ("ta-IN-PallaviNeural", "ta-IN", "Tamil Female (Pallavi)"),
@@ -32,6 +34,8 @@ pub const EDGE_NEURAL_VOICES: &[(&str, &str, &str)] = &[
 pub const PIPER_VOICE_OPTIONS: &[(&str, &str)] = &[
     ("piper-hi-priyamvada", "Priyamvada (Hindi Female)"),
     ("piper-hi-pratham", "Pratham (Hindi Male)"),
+    ("piper-en-amy", "Amy (English Female)"),
+    ("piper-en-ryan", "Ryan (English Male)"),
 ];
 
 static EDGE_TLS_INIT: Once = Once::new();
