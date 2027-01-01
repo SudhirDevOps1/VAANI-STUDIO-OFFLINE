@@ -2706,7 +2706,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
-    info!("Vaani Studio v0.18.0 UI started");
+    info!("Vaani Studio v0.18.1 UI started");
     ui.run()?;
 
     if let Some(mut worker) = backend.live_worker.lock().take() {

@@ -77,7 +77,7 @@ impl ModelManager {
         info!(model_id, url = %url, "Starting explicit user-initiated model download");
 
         let client = reqwest::Client::builder()
-            .user_agent("VaaniStudio/0.18.0")
+            .user_agent("VaaniStudio/0.18.1")
             .timeout(std::time::Duration::from_secs(300))
             .build()?;
 
